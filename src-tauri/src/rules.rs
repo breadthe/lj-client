@@ -1,0 +1,251 @@
+//! Your own rules on top of LaraJobs' filters: what to hide, and how to rank what's left.
+//!
+//! The score is 0 to 100 and only uses the summary fields LaraJobs sends (no descriptions):
+//!
+//! | Points | When |
+//! | --- | --- |
+//! | up to 40 | preferred skills the job lists (full marks at 4 or more matches, or all of them if you listed fewer) |
+//! | up to 15 | preferred intents (same scale) |
+//! | 10 | seniority is one you prefer |
+//! | 15 | a salary floor is set and the job's top pay reaches it |
+//! | 10 | you prefer remote and the job is remote or worldwide |
+//! | 10 | the company is one you prefer |
+//! | 10 or 5 | first listed in the last 24 hours, or the last 3 days |
+
+use chrono::{DateTime, Duration, Utc};
+
+use crate::model::{Job, Rules};
+
+/// None when the rules hide the job, otherwise its score.
+pub fn evaluate(job: &Job, rules: &Rules, now: DateTime<Utc>) -> Option<i64> {
+    if is_blocked(job, rules) {
+        None
+    } else {
+        Some(score(job, rules, now))
+    }
+}
+
+fn lowered(values: &[String]) -> Vec<String> {
+    values
+        .iter()
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+pub fn is_blocked(job: &Job, rules: &Rules) -> bool {
+    let company = job.company.to_lowercase();
+    let title = job.title.to_lowercase();
+    if lowered(&rules.blocked_companies)
+        .iter()
+        .any(|b| company.contains(b.as_str()))
+    {
+        return true;
+    }
+    if lowered(&rules.exclude_keywords)
+        .iter()
+        .any(|k| title.contains(k.as_str()) || company.contains(k.as_str()))
+    {
+        return true;
+    }
+    let blocked: Vec<String> = rules
+        .blocked_countries
+        .iter()
+        .map(|c| c.trim().to_uppercase())
+        .filter(|c| !c.is_empty())
+        .collect();
+    if !blocked.is_empty() && !job.remote_worldwide && !job.locations.is_empty() {
+        let all_blocked = job.locations.iter().all(|l| {
+            l.country
+                .as_deref()
+                .map(|c| blocked.contains(&c.to_uppercase()))
+                .unwrap_or(false)
+        });
+        if all_blocked {
+            return true;
+        }
+    }
+    false
+}
+
+/// How many of `wanted` appear in `have`, ignoring case.
+fn overlap(have: &[String], wanted: &[String]) -> usize {
+    let have: Vec<String> = have.iter().map(|s| s.to_lowercase()).collect();
+    lowered(wanted).iter().filter(|w| have.contains(w)).count()
+}
+
+/// Up to `points`, scaling with the share of `wanted` matched (capped at `cap` matches).
+fn share(have: &[String], wanted: &[String], points: i64, cap: usize) -> i64 {
+    let wanted_count = lowered(wanted).len();
+    if wanted_count == 0 {
+        return 0;
+    }
+    let needed = wanted_count.min(cap).max(1) as f64;
+    let ratio = (overlap(have, wanted) as f64 / needed).min(1.0);
+    (points as f64 * ratio).round() as i64
+}
+
+pub fn score(job: &Job, rules: &Rules, now: DateTime<Utc>) -> i64 {
+    let mut total = 0;
+    total += share(&job.skills, &rules.preferred_skills, 40, 4);
+    total += share(&job.intents, &rules.preferred_intents, 15, 4);
+
+    let seniority_match = job
+        .seniority
+        .as_deref()
+        .is_some_and(|level| lowered(&rules.preferred_seniority).contains(&level.to_lowercase()));
+    if seniority_match {
+        total += 10;
+    }
+
+    if let Some(floor) = rules.salary_floor_usd {
+        let top = job.salary.as_ref().and_then(|s| s.annual_max_usd);
+        if floor > 0 && top.is_some_and(|t| t >= floor as f64) {
+            total += 15;
+        }
+    }
+
+    if rules.prefer_remote && (job.remote_worldwide || job.workplace.iter().any(|w| w == "remote"))
+    {
+        total += 10;
+    }
+
+    let company = job.company.to_lowercase();
+    if lowered(&rules.preferred_companies)
+        .iter()
+        .any(|c| company.contains(c.as_str()))
+    {
+        total += 10;
+    }
+
+    if let Some(first) = job
+        .first_public_at
+        .as_deref()
+        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+    {
+        let age = now.signed_duration_since(first.with_timezone(&Utc));
+        if age < Duration::hours(24) {
+            total += 10;
+        } else if age < Duration::hours(72) {
+            total += 5;
+        }
+    }
+
+    total.clamp(0, 100)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Location, Salary};
+    use chrono::TimeZone;
+
+    fn now() -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 12, 8, 12, 0, 0).unwrap()
+    }
+
+    fn job() -> Job {
+        Job {
+            id: "j1".into(),
+            title: "Senior Laravel Engineer".into(),
+            company: "Acme Corp".into(),
+            workplace: vec!["remote".into()],
+            skills: vec![
+                "laravel".into(),
+                "php".into(),
+                "mysql".into(),
+                "vue-js".into(),
+            ],
+            intents: vec!["backend".into(), "api".into()],
+            seniority: Some("senior".into()),
+            locations: vec![Location {
+                label: Some("Berlin".into()),
+                country: Some("DE".into()),
+                kind: Some("workplace".into()),
+            }],
+            first_public_at: Some("2026-12-08T06:00:00.000000Z".into()),
+            salary: Some(Salary {
+                annual_max_usd: Some(130_000.0),
+                ..Salary::default()
+            }),
+            ..Job::default()
+        }
+    }
+
+    #[test]
+    fn no_preferences_scores_only_freshness() {
+        assert_eq!(score(&job(), &Rules::default(), now()), 10);
+    }
+
+    #[test]
+    fn preferences_add_up() {
+        let rules = Rules {
+            preferred_skills: vec![
+                "Laravel".into(),
+                "PHP".into(),
+                "mysql".into(),
+                "vue-js".into(),
+            ],
+            preferred_intents: vec!["backend".into()],
+            preferred_seniority: vec!["senior".into()],
+            salary_floor_usd: Some(120_000),
+            prefer_remote: true,
+            preferred_companies: vec!["acme".into()],
+            ..Rules::default()
+        };
+        // 40 + 15 + 10 + 15 + 10 + 10 + 10 = 110, capped at 100
+        assert_eq!(score(&job(), &rules, now()), 100);
+    }
+
+    #[test]
+    fn partial_skill_match_scales() {
+        let rules = Rules {
+            preferred_skills: vec!["laravel".into(), "rust".into()],
+            ..Rules::default()
+        };
+        // one of two wanted skills: 40 * 1/2, plus 10 for freshness
+        assert_eq!(score(&job(), &rules, now()), 30);
+    }
+
+    #[test]
+    fn blocks_by_company_keyword_and_country() {
+        let mut rules = Rules {
+            blocked_companies: vec!["acme".into()],
+            ..Rules::default()
+        };
+        assert!(is_blocked(&job(), &rules));
+
+        rules = Rules {
+            exclude_keywords: vec!["laravel".into()],
+            ..Rules::default()
+        };
+        assert!(is_blocked(&job(), &rules));
+
+        rules = Rules {
+            blocked_countries: vec!["de".into()],
+            ..Rules::default()
+        };
+        assert!(is_blocked(&job(), &rules));
+
+        // Worldwide jobs aren't tied to one country.
+        let mut worldwide = job();
+        worldwide.remote_worldwide = true;
+        assert!(!is_blocked(&worldwide, &rules));
+
+        rules = Rules {
+            blocked_countries: vec!["US".into()],
+            ..Rules::default()
+        };
+        assert!(!is_blocked(&job(), &rules));
+    }
+
+    #[test]
+    fn evaluate_hides_blocked_jobs() {
+        let rules = Rules {
+            blocked_companies: vec!["acme".into()],
+            ..Rules::default()
+        };
+        assert_eq!(evaluate(&job(), &rules, now()), None);
+        assert_eq!(evaluate(&job(), &Rules::default(), now()), Some(10));
+    }
+}
