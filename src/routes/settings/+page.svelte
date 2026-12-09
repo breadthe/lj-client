@@ -220,6 +220,11 @@
             <Input id="s-countries" bind:value={blockedCountries} placeholder="Country codes, like US, IN" />
             <p class="text-muted-foreground text-xs">Worldwide remote jobs are never hidden this way.</p>
           </div>
+          <div class="flex flex-col gap-1.5">
+            <label for="s-max-eligible" class="text-sm font-medium">Hide jobs open to more than N countries</label>
+            <Input id="s-max-eligible" type="number" min="1" bind:value={settings.rules.max_eligible_countries} placeholder="Leave empty to keep them" />
+            <p class="text-muted-foreground text-xs">For postings that list dozens of eligible remote countries wherever the office is. Worldwide remote jobs list none and are never hidden.</p>
+          </div>
         </div>
       </div>
     </section>

@@ -232,7 +232,7 @@ pub struct ProfileInput {
 }
 
 /// Your own rules, applied on top of LaraJobs' filters: what to hide and how to rank.
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Rules {
     pub blocked_companies: Vec<String>,
@@ -247,6 +247,27 @@ pub struct Rules {
     pub preferred_seniority: Vec<String>,
     pub salary_floor_usd: Option<i64>,
     pub prefer_remote: bool,
+    /// Hide jobs that list more remote-eligible countries than this (broad "anyone in this region"
+    /// postings). None turns it off. Worldwide remote jobs list no countries and are never hidden.
+    pub max_eligible_countries: Option<u32>,
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Self {
+            blocked_companies: Vec::new(),
+            blocked_countries: Vec::new(),
+            preferred_countries: Vec::new(),
+            exclude_keywords: Vec::new(),
+            preferred_skills: Vec::new(),
+            preferred_intents: Vec::new(),
+            preferred_companies: Vec::new(),
+            preferred_seniority: Vec::new(),
+            salary_floor_usd: None,
+            prefer_remote: false,
+            max_eligible_countries: Some(10),
+        }
+    }
 }
 
 fn clean_list(values: &mut Vec<String>, upper: bool) {

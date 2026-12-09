@@ -13,6 +13,8 @@
 //! | 10 | the company is one you prefer |
 //! | 10 or 5 | first listed in the last 24 hours, or the last 3 days |
 
+use std::collections::HashSet;
+
 use chrono::{DateTime, Duration, Utc};
 
 use crate::model::{Job, Rules};
@@ -48,6 +50,18 @@ pub fn is_blocked(job: &Job, rules: &Rules) -> bool {
         .any(|k| title.contains(k.as_str()) || company.contains(k.as_str()))
     {
         return true;
+    }
+    if let Some(max) = rules.max_eligible_countries {
+        let eligible: HashSet<String> = job
+            .locations
+            .iter()
+            .filter(|l| l.kind.as_deref() == Some("remote_eligibility"))
+            .filter_map(|l| l.country.as_deref())
+            .map(str::to_uppercase)
+            .collect();
+        if eligible.len() > max as usize {
+            return true;
+        }
     }
     let blocked: Vec<String> = rules
         .blocked_countries
@@ -287,6 +301,42 @@ mod tests {
             ..Rules::default()
         };
         assert!(!is_blocked(&job(), &rules));
+    }
+
+    #[test]
+    fn hides_jobs_open_to_too_many_countries() {
+        let mut broad = job();
+        broad.locations = vec![Location {
+            label: Some("Saltillo, Mexico".into()),
+            country: Some("MX".into()),
+            kind: Some("workplace".into()),
+        }];
+        for i in 0..11u8 {
+            broad.locations.push(Location {
+                label: None,
+                country: Some(format!("A{}", (b'A' + i) as char)),
+                kind: Some("remote_eligibility".into()),
+            });
+        }
+        let rules = Rules::default();
+        assert_eq!(rules.max_eligible_countries, Some(10));
+        assert!(is_blocked(&broad, &rules));
+
+        // Exactly the limit is fine, and the workplace country isn't counted.
+        broad.locations.pop();
+        assert!(!is_blocked(&broad, &rules));
+
+        // Off when unset.
+        broad.locations.push(Location {
+            country: Some("ZZ".into()),
+            kind: Some("remote_eligibility".into()),
+            ..Location::default()
+        });
+        let off = Rules {
+            max_eligible_countries: None,
+            ..Rules::default()
+        };
+        assert!(!is_blocked(&broad, &off));
     }
 
     #[test]

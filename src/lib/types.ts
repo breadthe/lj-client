@@ -110,6 +110,7 @@ export type Rules = {
   preferred_seniority: string[];
   salary_floor_usd: number | null;
   prefer_remote: boolean;
+  max_eligible_countries: number | null;
 };
 
 export type Settings = {

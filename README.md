@@ -3,7 +3,7 @@
 A desktop app that watches the [LaraJobs MCP](https://larajobs.com/developers) for you. It polls on a timer, applies your own rules, keeps every job in a local SQLite database, notifies you about the good ones, and tracks the ones you pursue.
 
 - **Saved searches.** Each has its own LaraJobs filters, its own checkpoint (so it only asks for what's new) and its own notification threshold.
-- **Your rules.** Blocklists (companies, keywords, countries) hide jobs. A 0–100 score ranks the rest.
+- **Your rules.** Blocklists (companies, keywords, countries) and a "more than N eligible countries" limit hide jobs. A 0–100 score ranks the rest.
 - **Pipeline.** New → Saved → Applied → Interview → Offer, with notes and a follow-up date.
 - **Quota aware.** LaraJobs allows 30 tool calls per hour per account, shared with every other app you've connected. The sidebar shows what the app used, and the scheduler keeps a reserve for you.
 - **Runs in the tray.** Closing the window hides it; polling continues.
