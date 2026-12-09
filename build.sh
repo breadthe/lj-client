@@ -74,10 +74,10 @@ if [ "$CHECKS" -eq 1 ]; then
   (cd src-tauri && cargo fmt --check) || fail "Rust isn't formatted. Run: (cd src-tauri && cargo fmt)"
 
   step "Rust lint (clippy)"
-  (cd src-tauri && cargo clippy "${LOCKED[@]}" --all-targets -- -D warnings)
+  (cd src-tauri && cargo clippy ${LOCKED[@]+"${LOCKED[@]}"} --all-targets -- -D warnings)
 
   step "Rust tests"
-  (cd src-tauri && cargo test "${LOCKED[@]}" --lib)
+  (cd src-tauri && cargo test ${LOCKED[@]+"${LOCKED[@]}"} --lib)
 fi
 
 if [ "$BUILD" -eq 1 ]; then
