@@ -9,7 +9,7 @@
 #   ./build.sh --debug         faster, unoptimized build (to try out bundling)
 #   ./build.sh -- --no-bundle  anything after `--` goes to `pnpm tauri build`
 #
-# Needs Node 24 (the folder's .nvmrc: `nvm use`), pnpm, and Rust stable. See README.md.
+# Needs Node 24 (the folder's .nvmrc: `nvm use`), pnpm 12, and Rust stable. See README.md.
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -46,6 +46,9 @@ if [ "$(node_major)" -lt 24 ] && [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then
 fi
 [ "$(node_major)" -ge 24 ] || fail "Node 24 or newer is needed (found $(node -v 2>/dev/null || echo none)). Run: nvm install && nvm use"
 command -v pnpm >/dev/null || fail "pnpm is missing. Install it with: npm install --global pnpm@12.16.1"
+# The lockfile is written by pnpm 12; anything before 9 can't read it.
+PNPM_MAJOR=$(pnpm -v | cut -d. -f1)
+[ "$PNPM_MAJOR" -ge 9 ] 2>/dev/null || fail "pnpm $(pnpm -v) is too old for this project's lockfile (needs 9 or newer; 12.16.1 is what it was made with). Run: npm install --global pnpm@12.16.1  (or: corepack enable && corepack prepare pnpm@12.16.1 --activate)"
 command -v cargo >/dev/null || fail "Rust is missing. Install it from https://rustup.rs, then run: rustup update stable"
 echo "node $(node -v), pnpm $(pnpm -v), $(cargo --version)"
 

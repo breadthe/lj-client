@@ -16,7 +16,7 @@ Added: SQLite (`rusqlite`, bundled), `reqwest`, `keyring` (OS keychain), and the
 
 ## Requirements
 
-- Node 24 (`nvm use` reads `.nvmrc`) and pnpm 12 (`npm i -g pnpm@12.16.1`)
+- Node 24 (`nvm use` reads `.nvmrc`) and pnpm 12 (`npm i -g pnpm@12.16.1`; pnpm older than 9 can't read the lockfile)
 - Rust stable (https://rustup.rs)
 - Linux only: the WebKitGTK packages from the [Tauri prerequisites](https://tauri.app/start/prerequisites/)
 
