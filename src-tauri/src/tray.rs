@@ -98,8 +98,20 @@ fn build_menu(
         }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(app, "status", status, false, None::<&str>)?)?;
-    menu.append(&MenuItem::with_id(app, "poll", "Poll now", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(
+        app,
+        "status",
+        status,
+        false,
+        None::<&str>,
+    )?)?;
+    menu.append(&MenuItem::with_id(
+        app,
+        "poll",
+        "Poll now",
+        true,
+        None::<&str>,
+    )?)?;
     menu.append(&MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?)?;
     Ok(menu)
 }
@@ -227,7 +239,10 @@ mod tests {
             status_line(true, None, 0, 30),
             "Not checked yet · 0 of 30 calls used"
         );
-        assert_eq!(status_line(false, Some(at), 12, 30), "Not connected to LaraJobs");
+        assert_eq!(
+            status_line(false, Some(at), 12, 30),
+            "Not connected to LaraJobs"
+        );
     }
 
     #[test]

@@ -185,7 +185,12 @@ pub async fn access_token(http: &Client, force_refresh: bool) -> AppResult<Strin
     .await;
     match reply {
         Ok(token) => {
-            store_tokens(&token, &stored.client_id, &stored.token_endpoint, Some(refresh))?;
+            store_tokens(
+                &token,
+                &stored.client_id,
+                &stored.token_endpoint,
+                Some(refresh),
+            )?;
             token["access_token"]
                 .as_str()
                 .map(str::to_string)
