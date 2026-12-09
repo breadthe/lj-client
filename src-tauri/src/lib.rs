@@ -61,7 +61,7 @@ async fn connect(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
             .map_err(|e| e.to_string())
     })
     .await?;
-    state.connected.store(true, Ordering::SeqCst);
+    state.set_connected(true);
     state.request_poll(None);
     Ok(())
 }
@@ -69,7 +69,7 @@ async fn connect(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
 #[tauri::command]
 fn disconnect(state: State<AppState>) {
     oauth::disconnect();
-    state.connected.store(false, Ordering::SeqCst);
+    state.set_connected(false);
 }
 
 /// Polls now, for one profile or all of them. The result arrives as a `poll-finished` event.
@@ -227,9 +227,11 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             let conn = db::open(&dir.join("larajobs.db"))?;
             let state = AppState::new(conn);
-            state
-                .connected
-                .store(oauth::is_connected(), Ordering::SeqCst);
+            // The keychain is only touched here for a sign-in saved by an older version.
+            let signed_in = db::meta_get(&state.db(), "signed_in")?.as_deref() == Some("1")
+                || oauth::has_env_token()
+                || oauth::migrate_legacy();
+            state.set_connected(signed_in);
             app.manage(state);
 
             build_tray(app)?;

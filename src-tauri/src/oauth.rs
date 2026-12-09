@@ -2,7 +2,8 @@
 //! dynamic client registration. LaraJobs' docs say it supports discovery and registration but
 //! not the endpoint addresses, so they're found the standard way (RFC 9728, then RFC 8414).
 //!
-//! The access and refresh tokens are kept in the OS keychain. Nothing secret goes in the database.
+//! The access and refresh tokens are kept in the OS keychain, as one item so macOS asks for access
+//! once rather than once per token. Nothing secret goes in the database.
 //!
 //! For development, the `LARAJOBS_MCP_ACCESS_TOKEN` environment variable works as a token when
 //! nothing is stored in the keychain.
@@ -23,18 +24,30 @@ use crate::mcp::MCP_URL;
 
 const ORIGIN: &str = "https://larajobs.com";
 const SERVICE: &str = "com.larajobsclient.app";
-const ACCESS: &str = "access-token";
-const REFRESH: &str = "refresh-token";
-const CLIENT: &str = "client";
+const TOKENS: &str = "tokens";
+// Before the tokens shared one item, each had its own.
+const LEGACY_ACCESS: &str = "access-token";
+const LEGACY_REFRESH: &str = "refresh-token";
+const LEGACY_CLIENT: &str = "client";
 const ENV_TOKEN: &str = "LARAJOBS_MCP_ACCESS_TOKEN";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
 
-/// What's needed to refresh a token later. Not secret.
+/// The sign-in as kept in the keychain: the tokens, and what's needed to refresh them.
 #[derive(Serialize, Deserialize, Clone, Debug)]
-struct ClientInfo {
+struct Stored {
+    access: String,
+    refresh: Option<String>,
     client_id: String,
     token_endpoint: String,
     /// Unix seconds; None when the server didn't say.
+    expires_at: Option<i64>,
+}
+
+/// The `client` item of the old three-item layout.
+#[derive(Deserialize)]
+struct LegacyClient {
+    client_id: String,
+    token_endpoint: String,
     expires_at: Option<i64>,
 }
 
@@ -74,14 +87,46 @@ fn env_token() -> Option<String> {
         .filter(|t| !t.is_empty())
 }
 
-pub fn is_connected() -> bool {
-    read(ACCESS).is_some() || env_token().is_some()
+/// Whether the environment supplies a token (development only).
+pub fn has_env_token() -> bool {
+    env_token().is_some()
+}
+
+fn load() -> Option<Stored> {
+    serde_json::from_str(&read(TOKENS)?).ok()
+}
+
+fn save(stored: &Stored) -> AppResult<()> {
+    write(TOKENS, &serde_json::to_string(stored)?)
+}
+
+/// Moves a sign-in kept in the old three keychain items into the single one. True when there was
+/// one. Looking for items that don't exist asks nothing of the user.
+pub fn migrate_legacy() -> bool {
+    let (Some(access), Some(client)) = (read(LEGACY_ACCESS), read(LEGACY_CLIENT)) else {
+        return false;
+    };
+    let Ok(client) = serde_json::from_str::<LegacyClient>(&client) else {
+        return false;
+    };
+    let stored = Stored {
+        access,
+        refresh: read(LEGACY_REFRESH),
+        client_id: client.client_id,
+        token_endpoint: client.token_endpoint,
+        expires_at: client.expires_at,
+    };
+    if save(&stored).is_err() {
+        return false;
+    }
+    for name in [LEGACY_ACCESS, LEGACY_REFRESH, LEGACY_CLIENT] {
+        remove(name);
+    }
+    true
 }
 
 pub fn disconnect() {
-    remove(ACCESS);
-    remove(REFRESH);
-    remove(CLIENT);
+    remove(TOKENS);
 }
 
 fn now_secs() -> i64 {
@@ -101,55 +146,46 @@ fn store_tokens(
         .as_str()
         .map(str::to_string)
         .or(old_refresh);
-    let expires_at = token["expires_in"].as_i64().map(|s| now_secs() + s);
-    write(ACCESS, access)?;
-    match refresh {
-        Some(r) => write(REFRESH, &r)?,
-        None => remove(REFRESH),
-    }
-    let info = ClientInfo {
+    save(&Stored {
+        access: access.to_string(),
+        refresh,
         client_id: client_id.to_string(),
         token_endpoint: token_endpoint.to_string(),
-        expires_at,
-    };
-    write(CLIENT, &serde_json::to_string(&info)?)
+        expires_at: token["expires_in"].as_i64().map(|s| now_secs() + s),
+    })
 }
 
 /// A token that's good to use now, refreshed first when it has expired or is about to.
 /// `force_refresh` is for when the server just refused the current one.
 pub async fn access_token(http: &Client, force_refresh: bool) -> AppResult<String> {
-    let Some(access) = read(ACCESS) else {
+    let Some(stored) = load() else {
         return env_token().ok_or(AppError::NotConnected);
     };
-    let info: Option<ClientInfo> = read(CLIENT).and_then(|s| serde_json::from_str(&s).ok());
-    let expiring = info
-        .as_ref()
-        .and_then(|i| i.expires_at)
-        .is_some_and(|t| t - now_secs() < 60);
+    let expiring = stored.expires_at.is_some_and(|t| t - now_secs() < 60);
     if !force_refresh && !expiring {
-        return Ok(access);
+        return Ok(stored.access);
     }
-    let (Some(info), Some(refresh)) = (info, read(REFRESH)) else {
+    let Some(refresh) = stored.refresh.clone() else {
         // Nothing to renew it with. Let the server decide whether it still works.
         if force_refresh {
             disconnect();
             return Err(AppError::NotConnected);
         }
-        return Ok(access);
+        return Ok(stored.access);
     };
     let reply = post_form(
         http,
-        &info.token_endpoint,
+        &stored.token_endpoint,
         &[
             ("grant_type", "refresh_token"),
             ("refresh_token", &refresh),
-            ("client_id", &info.client_id),
+            ("client_id", &stored.client_id),
         ],
     )
     .await;
     match reply {
         Ok(token) => {
-            store_tokens(&token, &info.client_id, &info.token_endpoint, Some(refresh))?;
+            store_tokens(&token, &stored.client_id, &stored.token_endpoint, Some(refresh))?;
             token["access_token"]
                 .as_str()
                 .map(str::to_string)

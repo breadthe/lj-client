@@ -1,4 +1,4 @@
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -15,7 +15,8 @@ pub struct AppState {
     /// The poll the user asked for: None = nothing pending, Some(None) = all profiles, Some(Some(id)) = one.
     pub manual: Mutex<Option<Option<i64>>>,
     pub running: AtomicBool,
-    /// Whether a sign-in is stored. Cached so the status check never has to touch the keychain.
+    /// Whether a sign-in is stored. Cached, and remembered in the database, so neither the status
+    /// check nor startup has to touch the keychain (which makes macOS ask for a password).
     pub connected: AtomicBool,
     pub next_poll_at: Mutex<Option<String>>,
 }
@@ -42,6 +43,12 @@ impl AppState {
     /// are single statements or transactions), so it's safe to keep going after one.
     pub fn db(&self) -> MutexGuard<'_, Connection> {
         self.db.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Records whether a sign-in is stored. Set it whenever that changes.
+    pub fn set_connected(&self, connected: bool) {
+        self.connected.store(connected, Ordering::SeqCst);
+        let _ = crate::db::meta_set(&self.db(), "signed_in", if connected { "1" } else { "0" });
     }
 
     /// Asks the scheduler for a poll now. `only` = one profile; None = all of them.

@@ -232,9 +232,7 @@ pub async fn run_cycle(state: &AppState, only: Option<i64>, manual: bool) -> Cyc
         Ok(session) => session,
         Err(e) => {
             if matches!(e, AppError::NotConnected) {
-                state
-                    .connected
-                    .store(false, std::sync::atomic::Ordering::SeqCst);
+                state.set_connected(false);
             }
             if let AppError::RateLimited(seconds) = e {
                 let until = pause_until(Utc::now(), seconds);
