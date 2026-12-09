@@ -6,13 +6,12 @@ mod oauth;
 mod poller;
 mod rules;
 mod state;
+mod tray;
 
 use std::sync::atomic::Ordering;
 use std::time::Duration as StdDuration;
 
 use chrono::{Duration, Utc};
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
@@ -67,9 +66,10 @@ async fn connect(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
 }
 
 #[tauri::command]
-fn disconnect(state: State<AppState>) {
+fn disconnect(app: AppHandle, state: State<AppState>) {
     oauth::disconnect();
     state.set_connected(false);
+    tray::refresh(&app);
 }
 
 /// Polls now, for one profile or all of them. The result arrives as a `poll-finished` event.
@@ -108,8 +108,15 @@ fn list_jobs(state: State<AppState>, query: JobQuery) -> AppResult<Vec<JobRow>> 
 }
 
 #[tauri::command]
-fn update_job(state: State<AppState>, id: String, update: JobUpdate) -> AppResult<JobRow> {
-    db::update_job(&state.db(), &id, &update, Utc::now())
+fn update_job(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    update: JobUpdate,
+) -> AppResult<JobRow> {
+    let row = db::update_job(&state.db(), &id, &update, Utc::now())?;
+    tray::refresh(&app);
+    Ok(row)
 }
 
 // ---- settings ----
@@ -121,7 +128,11 @@ fn get_settings(state: State<AppState>) -> AppResult<Settings> {
 
 /// Saves the settings and scores every saved job again with the new rules.
 #[tauri::command]
-fn save_settings(state: State<AppState>, settings: Settings) -> AppResult<Settings> {
+fn save_settings(
+    app: AppHandle,
+    state: State<AppState>,
+    settings: Settings,
+) -> AppResult<Settings> {
     let settings = settings.cleaned();
     {
         let conn = state.db();
@@ -130,6 +141,7 @@ fn save_settings(state: State<AppState>, settings: Settings) -> AppResult<Settin
     }
     // Lets the scheduler pick up a new interval now.
     state.wake.notify_one();
+    tray::refresh(&app);
     Ok(settings)
 }
 
@@ -150,6 +162,7 @@ async fn run_and_report(app: &AppHandle, only: Option<i64>, manual: bool) {
             .body(&notice.body)
             .show();
     }
+    tray::refresh(app);
     let _ = app.emit("poll-finished", &summary);
 }
 
@@ -189,33 +202,12 @@ async fn scheduler(app: AppHandle) {
 
 // ---- window and tray ----
 
-fn show_main(app: &AppHandle) {
+pub(crate) fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
-}
-
-fn build_tray(app: &tauri::App) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open LaraJobs Client", true, None::<&str>)?;
-    let poll = MenuItem::with_id(app, "poll", "Poll now", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &poll, &quit])?;
-    let mut tray = TrayIconBuilder::new()
-        .menu(&menu)
-        .tooltip("LaraJobs Client")
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "open" => show_main(app),
-            "poll" => app.state::<AppState>().request_poll(None),
-            "quit" => app.exit(0),
-            _ => {}
-        });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
-    tray.build(app)?;
-    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -234,7 +226,8 @@ pub fn run() {
             state.set_connected(signed_in);
             app.manage(state);
 
-            build_tray(app)?;
+            tray::build(app)?;
+            tray::refresh(app.handle());
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move { scheduler(handle).await });
             Ok(())
