@@ -6,6 +6,7 @@
 //! | --- | --- |
 //! | up to 40 | preferred skills the job lists (full marks at 4 or more matches, or all of them if you listed fewer) |
 //! | up to 15 | preferred intents (same scale) |
+//! | 30 | the job is in a country you prefer (or is worldwide remote) |
 //! | 10 | seniority is one you prefer |
 //! | 15 | a salary floor is set and the job's top pay reaches it |
 //! | 10 | you prefer remote and the job is remote or worldwide |
@@ -85,10 +86,37 @@ fn share(have: &[String], wanted: &[String], points: i64, cap: usize) -> i64 {
     (points as f64 * ratio).round() as i64
 }
 
+/// Second only to skills, so a job in the right country outranks one that merely fits on seniority,
+/// pay and company together.
+const COUNTRY_POINTS: i64 = 30;
+
+/// True when any of the job's locations is in `preferred`. Worldwide remote jobs can be done from
+/// anywhere, so they count too.
+fn in_preferred_country(job: &Job, preferred: &[String]) -> bool {
+    let preferred: Vec<String> = preferred
+        .iter()
+        .map(|c| c.trim().to_uppercase())
+        .filter(|c| !c.is_empty())
+        .collect();
+    if preferred.is_empty() {
+        return false;
+    }
+    job.remote_worldwide
+        || job.locations.iter().any(|l| {
+            l.country
+                .as_deref()
+                .is_some_and(|c| preferred.contains(&c.to_uppercase()))
+        })
+}
+
 pub fn score(job: &Job, rules: &Rules, now: DateTime<Utc>) -> i64 {
     let mut total = 0;
     total += share(&job.skills, &rules.preferred_skills, 40, 4);
     total += share(&job.intents, &rules.preferred_intents, 15, 4);
+
+    if in_preferred_country(job, &rules.preferred_countries) {
+        total += COUNTRY_POINTS;
+    }
 
     let seniority_match = job
         .seniority
@@ -205,6 +233,28 @@ mod tests {
         };
         // one of two wanted skills: 40 * 1/2, plus 10 for freshness
         assert_eq!(score(&job(), &rules, now()), 30);
+    }
+
+    #[test]
+    fn preferred_country_adds_heavy_bonus() {
+        let rules = Rules {
+            preferred_countries: vec!["de".into()],
+            ..Rules::default()
+        };
+        // 30 for Germany, plus 10 for freshness
+        assert_eq!(score(&job(), &rules, now()), 40);
+
+        let elsewhere = Rules {
+            preferred_countries: vec!["US".into()],
+            ..Rules::default()
+        };
+        assert_eq!(score(&job(), &elsewhere, now()), 10);
+
+        // Worldwide remote works from any country.
+        let mut worldwide = job();
+        worldwide.remote_worldwide = true;
+        worldwide.locations.clear();
+        assert_eq!(score(&worldwide, &elsewhere, now()), 40);
     }
 
     #[test]

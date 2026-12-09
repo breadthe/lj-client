@@ -102,6 +102,7 @@ export type ProfileInput = {
 export type Rules = {
   blocked_companies: string[];
   blocked_countries: string[];
+  preferred_countries: string[];
   exclude_keywords: string[];
   preferred_skills: string[];
   preferred_intents: string[];

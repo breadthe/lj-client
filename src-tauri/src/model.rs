@@ -238,6 +238,8 @@ pub struct Rules {
     pub blocked_companies: Vec<String>,
     /// Two-letter codes. A job is hidden when all of its locations are in these (and it isn't worldwide).
     pub blocked_countries: Vec<String>,
+    /// Two-letter codes. A job in one of these (or worldwide remote) earns a large score bonus.
+    pub preferred_countries: Vec<String>,
     pub exclude_keywords: Vec<String>,
     pub preferred_skills: Vec<String>,
     pub preferred_intents: Vec<String>,
@@ -270,6 +272,7 @@ impl Rules {
     pub fn cleaned(mut self) -> Self {
         clean_list(&mut self.blocked_companies, false);
         clean_list(&mut self.blocked_countries, true);
+        clean_list(&mut self.preferred_countries, true);
         clean_list(&mut self.exclude_keywords, false);
         clean_list(&mut self.preferred_skills, false);
         clean_list(&mut self.preferred_intents, false);

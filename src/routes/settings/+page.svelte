@@ -21,6 +21,7 @@
   let excludeKeywords = $state("");
   let preferredCompanies = $state("");
   let blockedCountries = $state("");
+  let preferredCountries = $state("");
 
   let error = $state<string | null>(null);
   let saving = $state(false);
@@ -42,6 +43,7 @@
       excludeKeywords = loaded.rules.exclude_keywords.join("\n");
       preferredCompanies = loaded.rules.preferred_companies.join("\n");
       blockedCountries = loaded.rules.blocked_countries.join(", ");
+      preferredCountries = loaded.rules.preferred_countries.join(", ");
       settings = loaded;
     } catch (e) {
       error = errorMessage(e);
@@ -57,12 +59,14 @@
       next.rules.exclude_keywords = lines(excludeKeywords);
       next.rules.preferred_companies = lines(preferredCompanies);
       next.rules.blocked_countries = codes(blockedCountries);
+      next.rules.preferred_countries = codes(preferredCountries);
       const stored = await saveSettings(next);
       settings = stored;
       blockedCompanies = stored.rules.blocked_companies.join("\n");
       excludeKeywords = stored.rules.exclude_keywords.join("\n");
       preferredCompanies = stored.rules.preferred_companies.join("\n");
       blockedCountries = stored.rules.blocked_countries.join(", ");
+      preferredCountries = stored.rules.preferred_countries.join(", ");
       error = null;
       savedAt = Date.now();
       await refreshStatus();
@@ -172,6 +176,11 @@
         <div class="flex flex-col gap-1.5">
           <span class="text-sm font-medium">Preferred focus <span class="text-muted-foreground font-normal">(up to 15)</span></span>
           <ChipPicker options={INTENTS} bind:selected={settings.rules.preferred_intents} />
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label for="s-pref-countries" class="text-sm font-medium">Preferred countries <span class="text-muted-foreground font-normal">(up to 30)</span></label>
+          <Input id="s-pref-countries" bind:value={preferredCountries} placeholder="Country codes, like DE, NL" />
+          <p class="text-muted-foreground text-xs">Jobs located in any of these score higher. Worldwide remote jobs count as a match.</p>
         </div>
         <div class="flex flex-col gap-1.5">
           <span class="text-sm font-medium">Preferred seniority <span class="text-muted-foreground font-normal">(10)</span></span>

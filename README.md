@@ -49,6 +49,7 @@ scheduler ─► poller ─► rules (hide + score) ─► SQLite ─► UI
   | --- | --- |
   | up to 40 | preferred skills the job lists |
   | up to 15 | preferred intents |
+  | 30 | the job is in a preferred country (or worldwide remote) |
   | 10 | preferred seniority |
   | 15 | the job's top pay reaches your salary floor |
   | 10 | you prefer remote and it's remote or worldwide |
