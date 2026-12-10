@@ -121,6 +121,14 @@ On each job:
 - Once you've acted on a job, it says how long ago, such as "applied 12 days ago".
 - Red text warns that it expires within a week, or that your follow-up is due.
 
+### Reposts
+
+Postings with the same company and title show as one job, with **+1 more posting** under it. Open that to see each one, with its own location, status and notes. If you've saved or applied to one of them, that's the one on show.
+
+**Hide all** on the job takes the one on show and its untouched reposts; others you've saved or applied to stay. **Save** and **Apply** act only on the posting you press them on, and so does **Hide** on one in the opened list. Two real openings can share a title, so check before hiding them all.
+
+Grouping is only for this list: the Pipeline, the new-job count, notifications and the tray menu count each posting.
+
 ### Getting through new jobs
 
 - **Save** and **Hide** on a job do it in one click. Saved jobs also appear in the Pipeline.

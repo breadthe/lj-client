@@ -47,6 +47,13 @@ JOBS = [
     ("PHP Developer", "Maple Stack", [("Toronto, Canada", "CA")], "on_site", "full_time",
      "mid_level", (85000, 95000, "CAD"), "php mysql jquery", "backend", 52, 20,
      (3,), "new", "", None),
+    # The same role listed twice more, to show how reposts are grouped.
+    ("PHP Developer", "Maple Stack", [("Vancouver, Canada", "CA")], "on_site", "full_time",
+     "mid_level", (85000, 95000, "CAD"), "php mysql jquery", "backend", 53, 20,
+     (3,), "new", "", None),
+    ("PHP Developer", "Maple Stack", [("Montreal, Canada", "CA")], "on_site", "full_time",
+     "mid_level", (85000, 95000, "CAD"), "php mysql jquery", "backend", 54, 20,
+     (3,), "new", "", None),
     ("Lead Developer, E-commerce", "Tidewater Goods", [("Austin, United States", "US")], "hybrid",
      "full_time", "staff", (150000, 165000, "USD"), "laravel vue-js shopify mysql",
      "e-commerce fullstack", 74, 18, (1,), "saved",
@@ -158,8 +165,8 @@ def main(path):
                            [(job["id"], p) for p in profiles])
         db.executemany(
             "INSERT INTO status_history (job_id, status, at) VALUES (?, ?, ?)",
-            [("demo-09", "saved", ts(days=14)), ("demo-09", "applied", ts(days=12)),
-             ("demo-11", "applied", ts(days=8)), ("demo-11", "interview", ts(days=2))])
+            [("demo-11", "saved", ts(days=14)), ("demo-11", "applied", ts(days=12)),
+             ("demo-13", "applied", ts(days=8)), ("demo-13", "interview", ts(days=2))])
         db.executemany("INSERT INTO api_calls VALUES (?, 'search_jobs', 1)",
                        [(ts(minutes=m),) for m in (12, 12, 13, 27, 42, 42, 57)])
     db.close()

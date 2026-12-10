@@ -22,6 +22,7 @@
     compact = false,
     selected = false,
     actions,
+    hideCount = 1,
     onchange,
   }: {
     row: JobRow;
@@ -36,6 +37,8 @@
       hide: (row: JobRow) => void;
       hideCompany: (row: JobRow) => void;
     };
+    /** How many postings Hide takes, when this card stands for several. */
+    hideCount?: number;
     /** Called with the saved row after a change. */
     onchange?: (row: JobRow) => void;
   } = $props();
@@ -202,7 +205,7 @@
             <BookmarkIcon class={row.status === "saved" ? "fill-current" : ""} />
             {row.status === "saved" ? "Saved" : "Save"}
           </Button>
-          <Button size="sm" variant="outline" onclick={() => actions.hide(row)}><EyeOffIcon /> Hide</Button>
+          <Button size="sm" variant="outline" onclick={() => actions.hide(row)}><EyeOffIcon /> {hideCount > 1 ? `Hide all ${hideCount}` : "Hide"}</Button>
         {:else if actions && row.status === "hidden"}
           <Button size="sm" variant="outline" onclick={() => save({ status: "seen" })}><EyeIcon /> Unhide</Button>
         {/if}

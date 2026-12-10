@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
+  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
+  import ChevronUpIcon from "@lucide/svelte/icons/chevron-up";
   import BriefcaseIcon from "@lucide/svelte/icons/briefcase";
   import SearchIcon from "@lucide/svelte/icons/search";
   import { resolve } from "$app/paths";
@@ -12,6 +15,7 @@
   import { errorMessage } from "#lib/api/call.js";
   import { getSettings, listJobs, listProfiles, openLink, saveSettings, setSeen, updateJob } from "#lib/api/index.js";
   import { app, refreshStatus } from "#lib/app.svelte.js";
+  import { groupReposts } from "#lib/reposts.js";
   import type { JobQuery, JobRow, Profile } from "#lib/types.js";
 
   let profiles = $state<Profile[]>([]);
@@ -76,6 +80,22 @@
 
   const unseen = $derived(rows.filter((r) => r.status === "new").map((r) => r.job.id));
 
+  const groups = $derived(groupReposts(rows));
+  const expanded = new SvelteSet<string>();
+  // The cards on the page, top to bottom: what j and k move through.
+  const shown = $derived(groups.flatMap((g) => (expanded.has(g.key) ? [g.lead, ...g.others] : [g.lead])));
+
+  function toggle(key: string) {
+    if (!expanded.delete(key)) expanded.add(key);
+  }
+
+  /** Hiding the posting on show hides its untouched reposts too; one under it goes alone. */
+  function hideTargets(row: JobRow): JobRow[] {
+    const group = groups.find((g) => g.lead.job.id === row.job.id);
+    const reposts = group?.others.filter((r) => r.status === "new" || r.status === "seen") ?? [];
+    return [row, ...reposts];
+  }
+
   function select(id: string) {
     selectedId = id;
     void tick().then(() => {
@@ -88,10 +108,10 @@
   // After a change (a new status, say) the job may no longer belong in this list. If it was the
   // selected one, the selection moves to what took its place.
   async function changed() {
-    const at = rows.findIndex((r) => r.job.id === selectedId);
+    const at = shown.findIndex((r) => r.job.id === selectedId);
     await load(query);
-    if (at >= 0 && rows.length > 0 && !rows.some((r) => r.job.id === selectedId)) {
-      select(rows[Math.min(at, rows.length - 1)].job.id);
+    if (at >= 0 && shown.length > 0 && !shown.some((r) => r.job.id === selectedId)) {
+      select(shown[Math.min(at, shown.length - 1)].job.id);
     }
     void refreshStatus();
   }
@@ -117,9 +137,20 @@
       act(() => updateJob(row.job.id, { status: row.status === "saved" ? "seen" : "saved" })),
     hide: (row: JobRow) =>
       act(async () => {
-        const { status } = row;
-        await updateJob(row.job.id, { status: "hidden" });
-        undo = { message: `Hid “${row.job.title || "Untitled job"}”.`, run: () => updateJob(row.job.id, { status }) };
+        const targets = hideTargets(row);
+        const title = row.job.title || "Untitled job";
+        // Filled as they're hidden, so Undo covers what was done even if one fails.
+        const hidden: JobRow[] = [];
+        undo = {
+          message: targets.length > 1 ? `Hid ${targets.length} postings of “${title}”.` : `Hid “${title}”.`,
+          run: async () => {
+            for (const r of hidden) await updateJob(r.job.id, { status: r.status });
+          },
+        };
+        for (const target of targets) {
+          await updateJob(target.job.id, { status: "hidden" });
+          hidden.push(target);
+        }
       }),
     hideCompany: (row: JobRow) =>
       act(async () => {
@@ -164,12 +195,12 @@
     // Typing in a field, or picking from a menu, is never a shortcut.
     if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
 
-    const at = rows.findIndex((r) => r.job.id === selectedId);
-    const row = rows[at];
+    const at = shown.findIndex((r) => r.job.id === selectedId);
+    const row = shown[at];
     if (event.key === "j" || event.key === "k") {
-      if (rows.length === 0) return;
+      if (shown.length === 0) return;
       const next = at < 0 ? 0 : at + (event.key === "j" ? 1 : -1);
-      select(rows[Math.max(0, Math.min(next, rows.length - 1))].job.id);
+      select(shown[Math.max(0, Math.min(next, shown.length - 1))].job.id);
     } else if (!row || event.repeat) {
       return;
     } else if (event.key === "o") {
@@ -258,8 +289,36 @@
   {/if}
 {:else}
   <div class="flex flex-col gap-3">
-    {#each rows as row (row.job.id)}
-      <JobCard {row} {profiles} {actions} selected={row.job.id === selectedId} onchange={changed} />
+    {#each groups as group (group.key)}
+      {@const open = expanded.has(group.key)}
+      {@const unseenOthers = group.others.filter((r) => r.status === "new").length}
+      <div class="flex flex-col gap-2">
+        {#key group.lead.job.id}
+          <JobCard
+            row={group.lead}
+            {profiles}
+            {actions}
+            hideCount={hideTargets(group.lead).length}
+            selected={group.lead.job.id === selectedId}
+            onchange={changed}
+          />
+        {/key}
+        {#if group.others.length > 0}
+          <Button size="sm" variant="ghost" class="text-muted-foreground self-start" aria-expanded={open} onclick={() => toggle(group.key)}>
+            {#if open}<ChevronUpIcon />{:else}<ChevronDownIcon />{/if}
+            +{group.others.length} more {group.others.length === 1 ? "posting" : "postings"}{unseenOthers > 0
+              ? ` · ${unseenOthers} new`
+              : ""}
+          </Button>
+          {#if open}
+            <div class="ml-4 flex flex-col gap-2 border-l-2 pl-3">
+              {#each group.others as row (row.job.id)}
+                <JobCard {row} {profiles} {actions} compact selected={row.job.id === selectedId} onchange={changed} />
+              {/each}
+            </div>
+          {/if}
+        {/if}
+      </div>
     {/each}
   </div>
 {/if}
