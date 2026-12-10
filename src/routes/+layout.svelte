@@ -1,6 +1,7 @@
 <script lang="ts">
   import "../app.css";
   import { onMount } from "svelte";
+  import { afterNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import InfoIcon from "@lucide/svelte/icons/info";
   import AppSidebar from "#lib/components/app-sidebar.svelte";
@@ -8,6 +9,10 @@
   import { app, startStatusUpdates } from "#lib/app.svelte.js";
 
   let { children } = $props();
+
+  // The pages scroll inside <main>, not the window, so SvelteKit can't reset the position itself.
+  let main: HTMLElement;
+  afterNavigate(() => main.scrollTo(0, 0));
 
   onMount(() => {
     const stopAppearance = initAppearance();
@@ -24,7 +29,7 @@
 
 <div class="flex h-screen overflow-hidden">
   <AppSidebar />
-  <main class="min-w-0 flex-1 overflow-y-auto">
+  <main bind:this={main} class="min-w-0 flex-1 overflow-y-auto">
     <div class="mx-auto max-w-5xl px-8 py-7">
       {#if app.error}
         <div class="bg-destructive/10 text-destructive mb-5 flex items-start gap-2 rounded-lg border px-3 py-2 text-sm">

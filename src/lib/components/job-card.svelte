@@ -64,7 +64,7 @@
   );
 </script>
 
-<article class="bg-card text-card-foreground rounded-xl border {compact ? 'p-3' : 'p-4'}">
+<article class="bg-card text-card-foreground @container rounded-xl border {compact ? 'p-3' : 'p-4'}">
   <div class="flex items-start gap-3">
     <div
       class="flex size-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold tabular-nums {tone}"
@@ -74,7 +74,8 @@
     </div>
 
     <div class="min-w-0 flex-1">
-      <div class="flex items-start justify-between gap-3">
+      <!-- In a narrow card (a pipeline column) the status menu goes under the title, not beside it. -->
+      <div class="flex items-start justify-between gap-3 @max-xs:flex-col @max-xs:gap-1.5">
         <div class="min-w-0">
           <button
             type="button"
