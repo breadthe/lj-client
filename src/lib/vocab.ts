@@ -4,6 +4,9 @@ export type Option = { value: string; label: string };
 
 const NAMES: Record<string, string> = {
   on_site: "On-site",
+  "laravel-php": "Laravel",
+  "laravel-rust": "Laravel (Rust)",
+  "laravel-go": "Laravel (Go)",
   "vue-js": "Vue.js",
   "next-js": "Next.js",
   "inertia-js": "Inertia.js",
@@ -100,7 +103,7 @@ export const INTENTS = options([
 ]);
 
 export const SKILLS = options([
-  "laravel", "livewire", "inertia-js", "filament", "alpinejs", "statamic", "laravel-nova", "laravel-cloud",
+  "laravel-php", "laravel-rust", "laravel-go", "livewire", "inertia-js", "filament", "alpinejs", "statamic", "laravel-nova", "laravel-cloud",
   "laravel-forge", "laravel-vapor", "envoyer", "pest", "nativephp", "vue-js", "react", "next-js", "nuxt",
   "angularjs", "tailwind", "bootstrap", "jquery", "vite", "react-native", "expo", "flutter", "ionic",
   "capacitor", "ios", "android", "swiftui", "php", "javascript", "typescript", "python", "java", "golang",

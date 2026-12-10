@@ -78,6 +78,53 @@ pub fn open(path: &Path) -> AppResult<Connection> {
 pub fn init(conn: &Connection) -> AppResult<()> {
     conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;")?;
     conn.execute_batch(SCHEMA)?;
+    migrate(conn)
+}
+
+/// Brings an older database up to date. `user_version` counts the steps already taken, and each
+/// step commits together with its number, so a failed one is tried again at the next start.
+fn migrate(conn: &Connection) -> AppResult<()> {
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if version < 1 {
+        let tx = conn.unchecked_transaction()?;
+        rename_laravel_skill(&tx)?;
+        tx.execute_batch("PRAGMA user_version = 1")?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+/// LaraJobs renamed the `laravel` skill to `laravel-php` and refuses a search for the old name.
+/// Profiles keep their checkpoint, so they catch up on what they missed.
+fn rename_laravel_skill(conn: &Connection) -> AppResult<()> {
+    fn rename(skills: &mut [String]) {
+        for skill in skills.iter_mut().filter(|s| *s == "laravel") {
+            *skill = "laravel-php".into();
+        }
+    }
+    for mut profile in list_profiles(conn)? {
+        if profile.filters.skills.iter().any(|s| s == "laravel") {
+            rename(&mut profile.filters.skills);
+            conn.execute(
+                "UPDATE profiles SET filters = ?2 WHERE id = ?1",
+                params![profile.id, serde_json::to_string(&profile.filters)?],
+            )?;
+        }
+    }
+    if meta_get(conn, "settings")?.is_some() {
+        let mut settings = get_settings(conn)?;
+        rename(&mut settings.rules.preferred_skills);
+        set_settings(conn, &settings)?;
+    }
+    for (id, mut job) in stored_jobs(conn)? {
+        if job.skills.iter().any(|s| s == "laravel") {
+            rename(&mut job.skills);
+            conn.execute(
+                "UPDATE jobs SET data = ?2 WHERE id = ?1",
+                params![id, serde_json::to_string(&job)?],
+            )?;
+        }
+    }
     Ok(())
 }
 
@@ -264,18 +311,22 @@ pub fn upsert_job(
     })
 }
 
+/// Every saved job by id, leaving out any whose data can't be read.
+fn stored_jobs(conn: &Connection) -> AppResult<Vec<(String, Job)>> {
+    let mut stmt = conn.prepare("SELECT id, data FROM jobs")?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let rows = rows.collect::<Result<Vec<_>, _>>()?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, data)| Some((id, serde_json::from_str(&data).ok()?)))
+        .collect())
+}
+
 /// Scores every saved job again, after your rules changed.
 pub fn rescore_all(conn: &Connection, rules: &Rules, now: DateTime<Utc>) -> AppResult<()> {
-    let rows: Vec<(String, String)> = {
-        let mut stmt = conn.prepare("SELECT id, data FROM jobs")?;
-        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
-        rows.collect::<Result<Vec<_>, _>>()?
-    };
+    let rows = stored_jobs(conn)?;
     let tx = conn.unchecked_transaction()?;
-    for (id, data) in rows {
-        let Ok(job) = serde_json::from_str::<Job>(&data) else {
-            continue;
-        };
+    for (id, job) in rows {
         let (score, hidden) = match rules::evaluate(&job, rules, now) {
             Some(score) => (score, 0),
             None => (0, 1),
@@ -500,6 +551,32 @@ mod tests {
             first_public_at: Some("2026-12-08T09:00:00.000000Z".into()),
             ..Job::default()
         }
+    }
+
+    #[test]
+    fn an_old_database_gets_the_renamed_laravel_skill() {
+        let conn = conn();
+        let p = save_profile(&conn, &input("A")).unwrap();
+        set_profile_run(&conn, p.id, Some("2026-12-08T11:00:00Z"), now(), None, 0).unwrap();
+        let mut settings = Settings::default();
+        settings.rules.preferred_skills = vec!["laravel".into(), "livewire".into()];
+        set_settings(&conn, &settings).unwrap();
+        upsert_job(&conn, &job("j1", "Acme"), p.id, &settings.rules, now()).unwrap();
+        conn.execute_batch("PRAGMA user_version = 0").unwrap();
+
+        init(&conn).unwrap();
+
+        let profile = get_profile(&conn, p.id).unwrap();
+        assert_eq!(profile.filters.skills, vec!["laravel-php"]);
+        assert!(profile.checkpoint.is_some(), "it catches up from here");
+        assert_eq!(
+            get_settings(&conn).unwrap().rules.preferred_skills,
+            vec!["laravel-php", "livewire"]
+        );
+        assert_eq!(
+            get_job(&conn, "j1").unwrap().job.skills,
+            vec!["laravel-php"]
+        );
     }
 
     #[test]

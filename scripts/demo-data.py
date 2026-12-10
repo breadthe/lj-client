@@ -88,7 +88,7 @@ def job_row(n, spec):
         "id": f"demo-{n:02}", "title": title, "company": company, "origin": "direct",
         "source": "example.com", "posted_on": listed[:10], "first_public_at": listed,
         "expires_at": ts(days=-left), "application_url": f"{url}/apply", "details_url": url,
-        "workplace": [workplace], "employment": [employment], "skills": skills.split(),
+        "workplace": [workplace], "employment": [employment], "skills": ["laravel-php" if s == "laravel" else s for s in skills.split()],
         "intents": intents.split(), "seniority": seniority,
         "locations": [] if worldwide else [
             {"label": label, "country": code, "kind": "workplace"} for label, code in where],
@@ -108,7 +108,7 @@ def filters(**changed):
 
 PROFILES = [
     (1, "Remote senior Laravel",
-     filters(workplace=["remote"], seniority=["senior", "staff"], skills=["laravel"]), 1, 60, 2),
+     filters(workplace=["remote"], seniority=["senior", "staff"], skills=["laravel-php"]), 1, 60, 2),
     (2, "Livewire & Filament", filters(skills=["livewire"], max_age_days=30), 1, 0, 1),
     (3, "Europe, full-stack", filters(intents=["fullstack"], workplace=["remote", "hybrid"]),
      1, 50, 0),
@@ -118,7 +118,7 @@ SETTINGS = {
     # Polling stays off so the demo app never calls LaraJobs.
     "polling": False, "interval_minutes": 15, "reserve_calls": 6, "notifications": True,
     "rules": {
-        "preferred_skills": ["laravel", "livewire", "vue-js", "tailwind", "filament"],
+        "preferred_skills": ["laravel-php", "livewire", "vue-js", "tailwind", "filament"],
         "preferred_intents": ["saas", "ai-llm"],
         "preferred_countries": ["DE", "NL", "PT"],
         "preferred_seniority": ["senior", "staff"],
