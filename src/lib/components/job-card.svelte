@@ -1,6 +1,9 @@
 <script lang="ts">
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
+  import BookmarkIcon from "@lucide/svelte/icons/bookmark";
   import ChevronUpIcon from "@lucide/svelte/icons/chevron-up";
+  import EyeIcon from "@lucide/svelte/icons/eye";
+  import EyeOffIcon from "@lucide/svelte/icons/eye-off";
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
   import MapPinIcon from "@lucide/svelte/icons/map-pin";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -10,24 +13,35 @@
   import { errorMessage } from "#lib/api/call.js";
   import { openLink, updateJob } from "#lib/api/index.js";
   import { daysUntil, locationText, salaryText, timeAgo, today } from "#lib/format.js";
-  import type { JobRow, JobStatus, JobUpdate, Profile } from "#lib/types.js";
+  import type { JobRow, JobStatus, JobUpdate, Profile, ScorePart } from "#lib/types.js";
   import { STATUSES, label } from "#lib/vocab.js";
 
   let {
     row,
     profiles = [],
     compact = false,
+    selected = false,
+    actions,
     onchange,
   }: {
     row: JobRow;
     profiles?: Profile[];
     /** Smaller, for the pipeline columns. */
     compact?: boolean;
+    /** The job the keyboard shortcuts act on. */
+    selected?: boolean;
+    /** Quick triage buttons; the page owns what they do, so its shortcuts can do the same. */
+    actions?: {
+      toggleSave: (row: JobRow) => void;
+      hide: (row: JobRow) => void;
+      hideCompany: (row: JobRow) => void;
+    };
     /** Called with the saved row after a change. */
     onchange?: (row: JobRow) => void;
   } = $props();
 
   let open = $state(false);
+  let explain = $state(false);
   let error = $state<string | null>(null);
   let notes = $state("");
   let followUp = $state("");
@@ -44,6 +58,25 @@
   const dueNow = $derived(row.follow_up !== null && row.follow_up <= today());
   const matched = $derived(profiles.filter((p) => row.profile_ids.includes(p.id)).map((p) => p.name));
   const detailsUrl = $derived(job.details_url ?? job.application_url);
+  const untriaged = $derived(row.status === "new" || row.status === "seen");
+  // How long the job has been where it is, once you've acted on it.
+  const since = $derived(
+    untriaged || row.status === "hidden" ? null : row.history.findLast((h) => h.status === row.status)?.at,
+  );
+  const past = $derived(row.history.filter((h) => h.status !== "new" && h.status !== "seen"));
+  const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+  const RULES: Record<ScorePart["rule"], string> = {
+    skills: "Skills",
+    focus: "Focus",
+    country: "Preferred country",
+    seniority: "Preferred seniority",
+    pay: "Pay reaches your floor",
+    remote: "Remote",
+    company: "Company you like",
+    fresh: "Recently listed",
+  };
+  const sum = $derived(row.score_parts.reduce((total, part) => total + part.points, 0));
 
   async function save(update: JobUpdate) {
     try {
@@ -64,14 +97,25 @@
   );
 </script>
 
-<article class="bg-card text-card-foreground @container rounded-xl border {compact ? 'p-3' : 'p-4'}">
+<article
+  class="bg-card text-card-foreground @container rounded-xl border outline-none {compact ? 'p-3' : 'p-4'} {selected
+    ? 'border-ring ring-ring/50 ring-3'
+    : ''}"
+  data-job={job.id}
+  aria-current={selected ? "true" : undefined}
+  tabindex="-1"
+>
   <div class="flex items-start gap-3">
-    <div
+    <button
+      type="button"
       class="flex size-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold tabular-nums {tone}"
-      title="Match score: how well this fits your rules (Settings → Rules)"
+      title="Match score. Click to see what it's made of."
+      aria-label="Match score {row.score}: show what it's made of"
+      aria-expanded={explain}
+      onclick={() => (explain = !explain)}
     >
       {row.score}
-    </div>
+    </button>
 
     <div class="min-w-0 flex-1">
       <!-- In a narrow card (a pipeline column) the status menu goes under the title, not beside it. -->
@@ -111,8 +155,27 @@
         {#if left !== null && left <= 7}
           <span class="text-destructive">{left <= 0 ? "expires today" : `expires in ${left} d`}</span>
         {/if}
+        {#if since}<span class="text-foreground">{row.status} {timeAgo(since)}</span>{/if}
         {#if dueNow}<span class="text-destructive font-medium">follow-up due</span>{/if}
       </div>
+
+      {#if explain}
+        <div class="bg-muted mt-2 max-w-sm rounded-lg px-3 py-2 text-xs">
+          {#if row.score_parts.length === 0}
+            <p>None of your preferences match. Set them in Settings, under Your rules.</p>
+          {:else}
+            <ul class="flex flex-col gap-0.5">
+              {#each row.score_parts as part (part.rule)}
+                <li class="flex justify-between gap-4">
+                  <span>{RULES[part.rule]}{part.matched.length > 0 ? `: ${part.matched.map(label).join(", ")}` : ""}</span>
+                  <span class="tabular-nums">+{part.points}</span>
+                </li>
+              {/each}
+            </ul>
+            {#if sum > row.score}<p class="text-muted-foreground mt-1">{sum} in all; the score stops at 100.</p>{/if}
+          {/if}
+        </div>
+      {/if}
 
       {#if !compact && (job.skills.length > 0 || job.intents.length > 0)}
         <div class="mt-2 flex flex-wrap gap-1">
@@ -125,14 +188,33 @@
         </div>
       {/if}
 
-      <div class="mt-3 flex items-center gap-2">
+      <div class="mt-3 flex flex-wrap items-center gap-2">
         <Button size="sm" onclick={() => openLink(job.application_url)}>
           <ExternalLinkIcon /> Apply
         </Button>
+        {#if actions && (untriaged || row.status === "saved")}
+          <Button
+            size="sm"
+            variant={row.status === "saved" ? "secondary" : "outline"}
+            aria-pressed={row.status === "saved"}
+            onclick={() => actions.toggleSave(row)}
+          >
+            <BookmarkIcon class={row.status === "saved" ? "fill-current" : ""} />
+            {row.status === "saved" ? "Saved" : "Save"}
+          </Button>
+          <Button size="sm" variant="outline" onclick={() => actions.hide(row)}><EyeOffIcon /> Hide</Button>
+        {:else if actions && row.status === "hidden"}
+          <Button size="sm" variant="outline" onclick={() => save({ status: "seen" })}><EyeIcon /> Unhide</Button>
+        {/if}
         <Button size="sm" variant="ghost" onclick={() => (open = !open)}>
           {#if open}<ChevronUpIcon />{:else}<ChevronDownIcon />{/if}
           Notes{row.notes ? " ·" : ""}
         </Button>
+        {#if actions && untriaged && job.company}
+          <Button size="sm" variant="ghost" class="text-muted-foreground ml-auto" onclick={() => actions.hideCompany(row)}>
+            Hide company
+          </Button>
+        {/if}
       </div>
 
       {#if open}
@@ -152,6 +234,11 @@
               onchange={() => save({ follow_up: followUp })}
             />
           </div>
+          {#if past.length > 0}
+            <p class="text-muted-foreground text-xs">
+              History: {past.map((h) => `${label(h.status)} ${shortDate(h.at)}`).join(" · ")}
+            </p>
+          {/if}
           <p class="text-muted-foreground text-xs">
             {#if job.source}From {job.source}. {/if}
             Seen {timeAgo(row.seen_at)}.

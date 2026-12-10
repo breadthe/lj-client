@@ -17,15 +17,20 @@ use std::collections::HashSet;
 
 use chrono::{DateTime, Duration, Utc};
 
-use crate::model::{Job, Rules};
+use crate::model::{Job, Rules, ScorePart};
 
-/// None when the rules hide the job, otherwise its score.
-pub fn evaluate(job: &Job, rules: &Rules, now: DateTime<Utc>) -> Option<i64> {
+/// None when the rules hide the job, otherwise what its score is made of.
+pub fn evaluate(job: &Job, rules: &Rules, now: DateTime<Utc>) -> Option<Vec<ScorePart>> {
     if is_blocked(job, rules) {
         None
     } else {
-        Some(score(job, rules, now))
+        Some(breakdown(job, rules, now))
     }
+}
+
+/// The score: the parts added up, at most 100.
+pub fn total(parts: &[ScorePart]) -> i64 {
+    parts.iter().map(|p| p.points).sum::<i64>().clamp(0, 100)
 }
 
 fn lowered(values: &[String]) -> Vec<String> {
@@ -83,21 +88,21 @@ pub fn is_blocked(job: &Job, rules: &Rules) -> bool {
     false
 }
 
-/// How many of `wanted` appear in `have`, ignoring case.
-fn overlap(have: &[String], wanted: &[String]) -> usize {
+/// Which of `wanted` appear in `have`, ignoring case.
+fn overlap(have: &[String], wanted: &[String]) -> Vec<String> {
     let have: Vec<String> = have.iter().map(|s| s.to_lowercase()).collect();
-    lowered(wanted).iter().filter(|w| have.contains(w)).count()
+    lowered(wanted)
+        .into_iter()
+        .filter(|w| have.contains(w))
+        .collect()
 }
 
 /// Up to `points`, scaling with the share of `wanted` matched (capped at `cap` matches).
-fn share(have: &[String], wanted: &[String], points: i64, cap: usize) -> i64 {
-    let wanted_count = lowered(wanted).len();
-    if wanted_count == 0 {
-        return 0;
-    }
-    let needed = wanted_count.min(cap).max(1) as f64;
-    let ratio = (overlap(have, wanted) as f64 / needed).min(1.0);
-    (points as f64 * ratio).round() as i64
+fn share(have: &[String], wanted: &[String], points: i64, cap: usize) -> (i64, Vec<String>) {
+    let needed = lowered(wanted).len().min(cap).max(1) as f64;
+    let matched = overlap(have, wanted);
+    let ratio = (matched.len() as f64 / needed).min(1.0);
+    ((points as f64 * ratio).round() as i64, matched)
 }
 
 /// Second only to skills, so a job in the right country outranks one that merely fits on seniority,
@@ -123,13 +128,26 @@ fn in_preferred_country(job: &Job, preferred: &[String]) -> bool {
         })
 }
 
-pub fn score(job: &Job, rules: &Rules, now: DateTime<Utc>) -> i64 {
-    let mut total = 0;
-    total += share(&job.skills, &rules.preferred_skills, 40, 4);
-    total += share(&job.intents, &rules.preferred_intents, 15, 4);
+/// One entry for each rule that gave the job points.
+pub fn breakdown(job: &Job, rules: &Rules, now: DateTime<Utc>) -> Vec<ScorePart> {
+    let mut parts = Vec::new();
+    let mut add = |rule: &str, points: i64, matched: Vec<String>| {
+        if points > 0 {
+            parts.push(ScorePart {
+                rule: rule.into(),
+                points,
+                matched,
+            });
+        }
+    };
+
+    let (points, matched) = share(&job.skills, &rules.preferred_skills, 40, 4);
+    add("skills", points, matched);
+    let (points, matched) = share(&job.intents, &rules.preferred_intents, 15, 4);
+    add("focus", points, matched);
 
     if in_preferred_country(job, &rules.preferred_countries) {
-        total += COUNTRY_POINTS;
+        add("country", COUNTRY_POINTS, Vec::new());
     }
 
     let seniority_match = job
@@ -137,19 +155,19 @@ pub fn score(job: &Job, rules: &Rules, now: DateTime<Utc>) -> i64 {
         .as_deref()
         .is_some_and(|level| lowered(&rules.preferred_seniority).contains(&level.to_lowercase()));
     if seniority_match {
-        total += 10;
+        add("seniority", 10, Vec::new());
     }
 
     if let Some(floor) = rules.salary_floor_usd {
         let top = job.salary.as_ref().and_then(|s| s.annual_max_usd);
         if floor > 0 && top.is_some_and(|t| t >= floor as f64) {
-            total += 15;
+            add("pay", 15, Vec::new());
         }
     }
 
     if rules.prefer_remote && (job.remote_worldwide || job.workplace.iter().any(|w| w == "remote"))
     {
-        total += 10;
+        add("remote", 10, Vec::new());
     }
 
     let company = job.company.to_lowercase();
@@ -157,7 +175,7 @@ pub fn score(job: &Job, rules: &Rules, now: DateTime<Utc>) -> i64 {
         .iter()
         .any(|c| company.contains(c.as_str()))
     {
-        total += 10;
+        add("company", 10, Vec::new());
     }
 
     if let Some(first) = job
@@ -167,13 +185,13 @@ pub fn score(job: &Job, rules: &Rules, now: DateTime<Utc>) -> i64 {
     {
         let age = now.signed_duration_since(first.with_timezone(&Utc));
         if age < Duration::hours(24) {
-            total += 10;
+            add("fresh", 10, Vec::new());
         } else if age < Duration::hours(72) {
-            total += 5;
+            add("fresh", 5, Vec::new());
         }
     }
 
-    total.clamp(0, 100)
+    parts
 }
 
 #[cfg(test)]
@@ -184,6 +202,10 @@ mod tests {
 
     fn now() -> DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 12, 8, 12, 0, 0).unwrap()
+    }
+
+    fn score(job: &Job, rules: &Rules, now: DateTime<Utc>) -> i64 {
+        total(&breakdown(job, rules, now))
     }
 
     fn job() -> Job {
@@ -247,6 +269,13 @@ mod tests {
         };
         // one of two wanted skills: 40 * 1/2, plus 10 for freshness
         assert_eq!(score(&job(), &rules, now()), 30);
+        let parts = breakdown(&job(), &rules, now());
+        assert_eq!(
+            (parts[0].rule.as_str(), parts[0].points, &parts[0].matched),
+            ("skills", 20, &vec!["laravel".to_string()])
+        );
+        assert_eq!((parts[1].rule.as_str(), parts[1].points), ("fresh", 10));
+        assert_eq!(parts.len(), 2);
     }
 
     #[test]
@@ -346,6 +375,7 @@ mod tests {
             ..Rules::default()
         };
         assert_eq!(evaluate(&job(), &rules, now()), None);
-        assert_eq!(evaluate(&job(), &Rules::default(), now()), Some(10));
+        let parts = evaluate(&job(), &Rules::default(), now()).unwrap();
+        assert_eq!(total(&parts), 10);
     }
 }

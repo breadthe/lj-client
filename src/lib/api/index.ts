@@ -23,6 +23,9 @@ export const deleteProfile = (id: number) => call<void>("delete_profile", { id }
 export const listJobs = (query: JobQuery) => call<JobRow[]>("list_jobs", { query });
 export const updateJob = (id: string, update: JobUpdate) => call<JobRow>("update_job", { id, update });
 
+/** Marks new jobs as seen, or takes that back. Resolves to the ones that changed. */
+export const setSeen = (ids: string[], seen: boolean) => call<string[]>("set_seen", { ids, seen });
+
 export const getSettings = () => call<Settings>("get_settings");
 export const saveSettings = (settings: Settings) => call<Settings>("save_settings", { settings });
 

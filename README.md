@@ -11,10 +11,11 @@ Desktop client for LaraJobs. **[Read the manual](MANUAL.md)** · [Download](http
 It checks LaraJobs on a timer, applies your own rules, keeps the jobs in a database on your computer, notifies you about the good ones and tracks the ones you pursue.
 
 - **Saved searches.** Each has its own LaraJobs filters, its own checkpoint (so it only asks for what's new) and its own notification threshold.
-- **Your rules.** Blocklists (companies, keywords, countries) hide jobs. A 0–100 score ranks the rest.
+- **Your rules.** Blocklists (companies, keywords, countries) hide jobs. A 0–100 score ranks the rest, and shows where its points came from.
+- **Quick triage.** Save, hide, hide a company or mark everything seen, with the keyboard or the mouse.
 - **Pipeline.** New → Saved → Applied → Interview → Offer, with notes and a follow-up date.
 - **Quota aware.** LaraJobs allows 30 tool calls per hour per account, shared with every other app you've connected. The app shows what it used and keeps a reserve for you.
-- **Runs in the tray.** Closing the window hides it; checking continues.
+- **Runs in the tray.** Closing the window hides it; checking continues. It can start there when you sign in.
 
 ## Install
 

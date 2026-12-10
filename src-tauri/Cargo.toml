@@ -37,6 +37,7 @@ sha2 = "0.10"
 base64 = "0.22"
 getrandom = "0.4.3"
 thiserror = "2.0.21"
+tauri-plugin-autostart = "2"
 
 # The OS keychain holds the LaraJobs access and refresh tokens. Without a backend feature the
 # keyring crate silently uses a throwaway in-memory store, so each OS names its own.

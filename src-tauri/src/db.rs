@@ -1,5 +1,5 @@
-//! SQLite storage: search profiles, the jobs you've seen, your notes, and a log of API calls
-//! (for the hourly quota meter).
+//! SQLite storage: search profiles, the jobs you've seen, your notes and each job's status
+//! history, and a log of API calls (for the hourly quota meter).
 //!
 //! Retention: jobs you haven't acted on are dropped a day after LaraJobs says they expired, and
 //! the call log after a day. Jobs you saved, applied to and so on stay as your own tracker.
@@ -11,8 +11,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, typ
 
 use crate::error::{AppError, AppResult};
 use crate::model::{
-    Filters, Job, JobQuery, JobRow, JobUpdate, Profile, ProfileInput, Rules, STATUSES, Settings,
-    TRACKED,
+    Filters, Job, JobQuery, JobRow, JobUpdate, Profile, ProfileInput, Rules, STATUSES, ScorePart,
+    Settings, TRACKED,
 };
 use crate::rules;
 
@@ -60,6 +60,12 @@ CREATE TABLE IF NOT EXISTS api_calls (
     ok   INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS api_calls_at ON api_calls (at);
+CREATE TABLE IF NOT EXISTS status_history (
+    job_id TEXT NOT NULL REFERENCES jobs (id) ON DELETE CASCADE,
+    status TEXT NOT NULL,
+    at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS status_history_job ON status_history (job_id);
 ";
 
 pub fn ts(t: DateTime<Utc>) -> String {
@@ -89,6 +95,14 @@ fn migrate(conn: &Connection) -> AppResult<()> {
         let tx = conn.unchecked_transaction()?;
         rename_laravel_skill(&tx)?;
         tx.execute_batch("PRAGMA user_version = 1")?;
+        tx.commit()?;
+    }
+    if version < 2 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch("ALTER TABLE jobs ADD COLUMN score_parts TEXT NOT NULL DEFAULT '[]'")?;
+        let rules = get_settings(&tx)?.rules;
+        write_scores(&tx, &rules, Utc::now())?;
+        tx.execute_batch("PRAGMA user_version = 2")?;
         tx.commit()?;
     }
     Ok(())
@@ -266,6 +280,14 @@ pub struct Stored {
     pub score: i64,
 }
 
+/// A job's score, its parts as JSON, and whether your rules hide it.
+fn scored(job: &Job, rules: &Rules, now: DateTime<Utc>) -> AppResult<(i64, String, bool)> {
+    let parts = rules::evaluate(job, rules, now);
+    let hidden = parts.is_none();
+    let parts: Vec<ScorePart> = parts.unwrap_or_default();
+    Ok((rules::total(&parts), serde_json::to_string(&parts)?, hidden))
+}
+
 /// Saves a job (or refreshes one already saved), scored with your rules. Your status, notes and
 /// follow-up date on an existing job are kept.
 pub fn upsert_job(
@@ -275,10 +297,7 @@ pub fn upsert_job(
     rules: &Rules,
     now: DateTime<Utc>,
 ) -> AppResult<Stored> {
-    let (score, hidden) = match rules::evaluate(job, rules, now) {
-        Some(score) => (score, 0),
-        None => (0, 1),
-    };
+    let (score, parts, hidden) = scored(job, rules, now)?;
     let data = serde_json::to_string(job)?;
     let stamp = ts(now);
     let existing: Option<i64> = conn
@@ -288,16 +307,16 @@ pub fn upsert_job(
         .optional()?;
     if existing.is_none() {
         conn.execute(
-            "INSERT INTO jobs (id, data, title, company, first_public_at, expires_at, score, status, seen_at, updated_at, hidden_by_rules)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'new', ?8, ?8, ?9)",
-            params![job.id, data, job.title, job.company, job.first_public_at, job.expires_at, score, stamp, hidden],
+            "INSERT INTO jobs (id, data, title, company, first_public_at, expires_at, score, status, seen_at, updated_at, hidden_by_rules, score_parts)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'new', ?8, ?8, ?9, ?10)",
+            params![job.id, data, job.title, job.company, job.first_public_at, job.expires_at, score, stamp, hidden, parts],
         )?;
     } else {
         conn.execute(
             "UPDATE jobs SET data = ?2, title = ?3, company = ?4, first_public_at = ?5, expires_at = ?6,
-                 score = ?7, hidden_by_rules = ?9, updated_at = ?8
+                 score = ?7, hidden_by_rules = ?9, score_parts = ?10, updated_at = ?8
              WHERE id = ?1",
-            params![job.id, data, job.title, job.company, job.first_public_at, job.expires_at, score, stamp, hidden],
+            params![job.id, data, job.title, job.company, job.first_public_at, job.expires_at, score, stamp, hidden, parts],
         )?;
     }
     conn.execute(
@@ -306,7 +325,7 @@ pub fn upsert_job(
     )?;
     Ok(Stored {
         is_new: existing.is_none(),
-        visible: hidden == 0,
+        visible: !hidden,
         score,
     })
 }
@@ -324,32 +343,41 @@ fn stored_jobs(conn: &Connection) -> AppResult<Vec<(String, Job)>> {
 
 /// Scores every saved job again, after your rules changed.
 pub fn rescore_all(conn: &Connection, rules: &Rules, now: DateTime<Utc>) -> AppResult<()> {
-    let rows = stored_jobs(conn)?;
     let tx = conn.unchecked_transaction()?;
-    for (id, job) in rows {
-        let (score, hidden) = match rules::evaluate(&job, rules, now) {
-            Some(score) => (score, 0),
-            None => (0, 1),
-        };
-        tx.execute(
-            "UPDATE jobs SET score = ?2, hidden_by_rules = ?3 WHERE id = ?1",
-            params![id, score, hidden],
-        )?;
-    }
+    write_scores(&tx, rules, now)?;
     tx.commit()?;
     Ok(())
 }
 
+/// The caller holds the transaction.
+fn write_scores(conn: &Connection, rules: &Rules, now: DateTime<Utc>) -> AppResult<()> {
+    for (id, job) in stored_jobs(conn)? {
+        let (score, parts, hidden) = scored(&job, rules, now)?;
+        conn.execute(
+            "UPDATE jobs SET score = ?2, hidden_by_rules = ?3, score_parts = ?4 WHERE id = ?1",
+            params![id, score, hidden, parts],
+        )?;
+    }
+    Ok(())
+}
+
 const JOB_COLUMNS: &str = "j.data, j.score, j.status, j.notes, j.follow_up, j.seen_at,
-    (SELECT group_concat(jp.profile_id) FROM job_profiles jp WHERE jp.job_id = j.id)";
+    (SELECT group_concat(jp.profile_id) FROM job_profiles jp WHERE jp.job_id = j.id),
+    j.score_parts,
+    (SELECT json_group_array(json_object('status', h.status, 'at', h.at) ORDER BY h.rowid)
+     FROM status_history h WHERE h.job_id = j.id)";
 
 fn job_row_from_row(r: &Row) -> rusqlite::Result<JobRow> {
     let data: String = r.get(0)?;
     let profiles: Option<String> = r.get(6)?;
+    let parts: String = r.get(7)?;
+    let history: String = r.get(8)?;
     Ok(JobRow {
         job: serde_json::from_str::<Job>(&data).unwrap_or_default(),
         score: r.get(1)?,
+        score_parts: serde_json::from_str(&parts).unwrap_or_default(),
         status: r.get(2)?,
+        history: serde_json::from_str(&history).unwrap_or_default(),
         notes: r.get(3)?,
         follow_up: r.get(4)?,
         seen_at: r.get(5)?,
@@ -370,7 +398,11 @@ fn quoted_list(values: &[&str]) -> String {
 }
 
 pub fn list_jobs(conn: &Connection, q: &JobQuery) -> AppResult<Vec<JobRow>> {
-    let mut sql = format!("SELECT {JOB_COLUMNS} FROM jobs j WHERE j.hidden_by_rules = 0");
+    // Your rules filter what comes in; they don't take away a job you've already acted on.
+    let mut sql = format!(
+        "SELECT {JOB_COLUMNS} FROM jobs j WHERE (j.hidden_by_rules = 0 OR j.status IN ({}))",
+        quoted_list(TRACKED)
+    );
     let mut args: Vec<Value> = Vec::new();
 
     match q.status.as_deref().unwrap_or("active") {
@@ -435,10 +467,9 @@ pub fn update_job(
         if !STATUSES.contains(&status.as_str()) {
             return Err(AppError::Invalid(format!("Unknown status \"{status}\".")));
         }
-        conn.execute(
-            "UPDATE jobs SET status = ?2, updated_at = ?3 WHERE id = ?1",
-            params![id, status, stamp],
-        )?;
+        let tx = conn.unchecked_transaction()?;
+        change_status(&tx, id, status, &stamp)?;
+        tx.commit()?;
     }
     if let Some(notes) = &update.notes {
         if notes.chars().count() > 5000 {
@@ -469,6 +500,51 @@ pub fn update_job(
     get_job(conn, id)
 }
 
+/// Sets a job's status and notes when it changed. The caller holds the transaction.
+fn change_status(conn: &Connection, id: &str, status: &str, stamp: &str) -> AppResult<()> {
+    conn.execute(
+        "INSERT INTO status_history (job_id, status, at)
+         SELECT id, ?2, ?3 FROM jobs WHERE id = ?1 AND status <> ?2",
+        params![id, status, stamp],
+    )?;
+    conn.execute(
+        "UPDATE jobs SET status = ?2, updated_at = ?3 WHERE id = ?1 AND status <> ?2",
+        params![id, status, stamp],
+    )?;
+    Ok(())
+}
+
+/// Marks the new jobs among `ids` as seen, or with `seen` false takes that back. Returns the ones
+/// it changed.
+pub fn set_seen(
+    conn: &Connection,
+    ids: &[String],
+    seen: bool,
+    now: DateTime<Utc>,
+) -> AppResult<Vec<String>> {
+    let (from, to) = if seen {
+        ("new", "seen")
+    } else {
+        ("seen", "new")
+    };
+    let stamp = ts(now);
+    let tx = conn.unchecked_transaction()?;
+    let mut changed = Vec::new();
+    for id in ids {
+        let matches: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM jobs WHERE id = ?1 AND status = ?2)",
+            params![id, from],
+            |r| r.get(0),
+        )?;
+        if matches {
+            change_status(&tx, id, to, &stamp)?;
+            changed.push(id.clone());
+        }
+    }
+    tx.commit()?;
+    Ok(changed)
+}
+
 /// (jobs shown in the list, how many of them are still "new").
 pub fn counts(conn: &Connection) -> AppResult<(i64, i64)> {
     Ok(conn.query_row(
@@ -482,7 +558,7 @@ pub fn counts(conn: &Connection) -> AppResult<(i64, i64)> {
 pub fn prune(conn: &Connection, now: DateTime<Utc>) -> AppResult<()> {
     let cutoff = ts(now - Duration::days(1));
     conn.execute(
-        "DELETE FROM jobs WHERE status IN ('new', 'hidden') AND expires_at IS NOT NULL AND expires_at < ?1",
+        "DELETE FROM jobs WHERE status IN ('new', 'seen', 'hidden') AND expires_at IS NOT NULL AND expires_at < ?1",
         params![cutoff],
     )?;
     conn.execute(
@@ -562,7 +638,9 @@ mod tests {
         settings.rules.preferred_skills = vec!["laravel".into(), "livewire".into()];
         set_settings(&conn, &settings).unwrap();
         upsert_job(&conn, &job("j1", "Acme"), p.id, &settings.rules, now()).unwrap();
-        conn.execute_batch("PRAGMA user_version = 0").unwrap();
+        // The shape 1.0.0 left behind.
+        conn.execute_batch("ALTER TABLE jobs DROP COLUMN score_parts; PRAGMA user_version = 0")
+            .unwrap();
 
         init(&conn).unwrap();
 
@@ -761,6 +839,65 @@ mod tests {
         record_call(&conn, now() - Duration::minutes(10), "search_jobs", true).unwrap();
         record_call(&conn, now(), "search_jobs", false).unwrap();
         assert_eq!(calls_since(&conn, now() - Duration::hours(1)).unwrap(), 2);
+    }
+
+    fn set_status(conn: &Connection, id: &str, status: &str) -> JobRow {
+        let update = JobUpdate {
+            status: Some(status.into()),
+            ..JobUpdate::default()
+        };
+        update_job(conn, id, &update, now()).unwrap()
+    }
+
+    #[test]
+    fn history_records_each_change_of_status() {
+        let conn = conn();
+        let p = save_profile(&conn, &input("A")).unwrap();
+        upsert_job(&conn, &job("j1", "Acme"), p.id, &Rules::default(), now()).unwrap();
+        assert!(get_job(&conn, "j1").unwrap().history.is_empty());
+
+        set_status(&conn, "j1", "saved");
+        set_status(&conn, "j1", "saved");
+        let row = set_status(&conn, "j1", "applied");
+        let statuses: Vec<&str> = row.history.iter().map(|h| h.status.as_str()).collect();
+        assert_eq!(statuses, ["saved", "applied"]);
+        assert_eq!(row.history[1].at, ts(now()));
+    }
+
+    #[test]
+    fn marking_seen_only_touches_new_jobs_and_can_be_undone() {
+        let conn = conn();
+        let p = save_profile(&conn, &input("A")).unwrap();
+        for id in ["j1", "j2"] {
+            upsert_job(&conn, &job(id, "Acme"), p.id, &Rules::default(), now()).unwrap();
+        }
+        set_status(&conn, "j2", "applied");
+        let ids = vec!["j1".to_string(), "j2".to_string(), "gone".to_string()];
+
+        assert_eq!(set_seen(&conn, &ids, true, now()).unwrap(), ["j1"]);
+        assert_eq!(counts(&conn).unwrap(), (2, 0));
+        assert_eq!(set_seen(&conn, &ids, false, now()).unwrap(), ["j1"]);
+        assert_eq!(get_job(&conn, "j1").unwrap().status, "new");
+        assert_eq!(get_job(&conn, "j2").unwrap().status, "applied");
+    }
+
+    #[test]
+    fn rules_never_hide_a_job_you_have_acted_on() {
+        let conn = conn();
+        let p = save_profile(&conn, &input("A")).unwrap();
+        for id in ["j1", "j2"] {
+            upsert_job(&conn, &job(id, "Acme"), p.id, &Rules::default(), now()).unwrap();
+        }
+        set_status(&conn, "j2", "applied");
+        let blocking = Rules {
+            blocked_companies: vec!["Acme".into()],
+            ..Rules::default()
+        };
+        rescore_all(&conn, &blocking, now()).unwrap();
+
+        let rows = list_jobs(&conn, &JobQuery::default()).unwrap();
+        let ids: Vec<&str> = rows.iter().map(|r| r.job.id.as_str()).collect();
+        assert_eq!(ids, ["j2"]);
     }
 
     #[test]

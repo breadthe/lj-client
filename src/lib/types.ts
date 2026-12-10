@@ -36,12 +36,21 @@ export type Job = {
   salary: Salary | null;
 };
 
-export type JobStatus = "new" | "saved" | "applied" | "interview" | "offer" | "rejected" | "hidden";
+export type JobStatus = "new" | "seen" | "saved" | "applied" | "interview" | "offer" | "rejected" | "hidden";
+
+export type ScorePart = {
+  rule: "skills" | "focus" | "country" | "seniority" | "pay" | "remote" | "company" | "fresh";
+  points: number;
+  matched: string[];
+};
 
 export type JobRow = {
   job: Job;
   score: number;
+  score_parts: ScorePart[];
   status: JobStatus;
+  /** Every status you gave the job, oldest first. */
+  history: { status: JobStatus; at: string }[];
   notes: string;
   follow_up: string | null;
   seen_at: string;

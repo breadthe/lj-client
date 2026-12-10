@@ -123,6 +123,7 @@ export const SALARY_STEPS = [80_000, 100_000, 120_000, 150_000];
 
 export const STATUSES: Option[] = [
   { value: "new", label: "New" },
+  { value: "seen", label: "Seen" },
   { value: "saved", label: "Saved" },
   { value: "applied", label: "Applied" },
   { value: "interview", label: "Interview" },

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { getVersion } from "@tauri-apps/api/app";
+  import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
   import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
   import ChipPicker from "#lib/components/chip-picker.svelte";
   import PageHeader from "#lib/components/page-header.svelte";
@@ -30,6 +31,25 @@
   let connecting = $state(false);
   let connectError = $state<string | null>(null);
   let version = $state("");
+  // The system's login list is the record of this, so it's asked rather than saved with the settings.
+  let startAtLogin = $state<boolean | null>(null);
+  let startError = $state<string | null>(null);
+
+  async function setStartAtLogin(event: Event) {
+    const box = event.currentTarget as HTMLInputElement;
+    try {
+      await (box.checked ? enable() : disable());
+      startError = null;
+    } catch (e) {
+      startError = errorMessage(e);
+    }
+    try {
+      startAtLogin = await isEnabled();
+      box.checked = startAtLogin;
+    } catch (e) {
+      startError = errorMessage(e);
+    }
+  }
 
   const lines = (text: string) => text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "");
   const codes = (text: string) =>
@@ -40,6 +60,9 @@
 
   onMount(async () => {
     void getVersion().then((v) => (version = v)).catch(() => {});
+    void isEnabled()
+      .then((on) => (startAtLogin = on))
+      .catch((e) => (startError = errorMessage(e)));
     try {
       const loaded = await getSettings();
       blockedCompanies = loaded.rules.blocked_companies.join("\n");
@@ -243,6 +266,21 @@
   {:else if error}
     <p class="text-destructive text-sm">{error}</p>
   {/if}
+
+  <section class={card}>
+    <h2 class="font-medium">Startup</h2>
+    <label class="mt-3 flex items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        checked={startAtLogin ?? false}
+        disabled={startAtLogin === null}
+        onchange={setStartAtLogin}
+        class="accent-primary size-4"
+      />
+      Start LJ Client in the tray when I sign in to my computer
+    </label>
+    {#if startError}<p class="text-destructive mt-2 text-sm">{startError}</p>{/if}
+  </section>
 
   <section class={card}>
     <h2 class="font-medium">Appearance</h2>

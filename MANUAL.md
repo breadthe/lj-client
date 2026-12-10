@@ -114,11 +114,29 @@ Along the top you can search title or company, pick a profile, filter by status 
 
 On each job:
 
-- The **number** is its [score](#the-score). Darker means a better match.
+- The **number** is its [score](#the-score). Darker means a better match. Click it to see where the points came from.
 - A **dot** after the title means it's still New. The count beside **Jobs** in the sidebar is how many are.
 - The **title** opens the posting in your browser. **Apply** opens the application link.
-- The **status** menu moves it along: New, Saved, Applied, Interview, Offer, Rejected or Hidden. Hidden and Rejected jobs leave the default list; pick them in the status filter to see them again.
+- The **status** menu moves it along: New, Seen, Saved, Applied, Interview, Offer, Rejected or Hidden. Hidden and Rejected jobs leave the default list; pick them in the status filter to see them again.
+- Once you've acted on a job, it says how long ago, such as "applied 12 days ago".
 - Red text warns that it expires within a week, or that your follow-up is due.
+
+### Getting through new jobs
+
+- **Save** and **Hide** on a job do it in one click. Saved jobs also appear in the Pipeline.
+- **Mark all as seen** turns every New job in the current list into Seen. Seen jobs stay in the list without the dot, and leave the count.
+- **Hide company** adds the employer to **Hide these companies** in Settings. Jobs you've already saved or applied to stay. That list matches parts of names, so hiding a short name can also hide longer ones that contain it.
+
+After hiding or marking jobs, press **Undo** at the bottom of the window to take it back.
+
+The keyboard works too, on the Jobs page:
+
+| Key | What it does |
+| --- | --- |
+| `j` / `k` | select the next / previous job |
+| `s` | save the selected job, or unsave it |
+| `h` | hide the selected job |
+| `o` | open its posting in your browser |
 
 LaraJobs doesn't confirm that an employer is still hiring, so check the posting before you apply. The app only shows what LaraJobs sends, which doesn't include the full job description.
 
@@ -128,7 +146,7 @@ Press **Notes** on a job.
 
 ![Notes and follow-up date](docs/screenshots/job-notes.jpg)
 
-Notes are saved when you click elsewhere. Set a follow-up date to be reminded in the Pipeline. Below are the job's source, when you first saw it and which profiles matched it.
+Notes are saved when you click elsewhere. Set a follow-up date to be reminded in the Pipeline. Below are the dates you changed the job's status, its source, when you first saw it and which profiles matched it. Status changes made before version 1.1 have no dates.
 
 ## Pipeline
 
@@ -151,7 +169,7 @@ The jobs you've acted on, in columns: Saved, Applied, Interview, Offer and Rejec
 
 ### Your rules
 
-These apply on top of every profile's search.
+These apply on top of every profile's search. They never hide a job you've saved or applied to.
 
 ![Settings: preferences](docs/screenshots/settings-rules.jpg)
 
@@ -166,7 +184,15 @@ Rules that **hide** jobs:
 | Hide jobs only in these countries | Jobs where every location is in your list. Worldwide remote jobs are never hidden this way. |
 | Hide jobs open to more than N countries | Postings that list dozens of eligible remote countries. |
 
-Press **Save settings** to apply changes. **Appearance** (match my computer, light or dark) applies at once.
+Press **Save settings** to apply changes.
+
+### Startup and appearance
+
+These apply at once.
+
+**Start LJ Client in the tray when I sign in to my computer** is off unless you turn it on. The app then starts without its window; open it from the tray. If you move the app afterwards, turn this off and on again.
+
+**Appearance** matches your computer, or is always light or dark.
 
 ### The score
 
@@ -183,7 +209,7 @@ Preferences give each job 0 to 100 points. The score sorts the list and decides 
 | 10 | a company you like |
 | 10 or 5 | listed in the last 24 hours, or the last 3 days |
 
-The total is capped at 100.
+The total is capped at 100. Click a job's score to see which of these it got.
 
 ## Tray and notifications
 
@@ -224,7 +250,7 @@ To back it up, quit the app and copy the folder. The app sends nothing anywhere 
 
 Jobs you never touched are removed a day after they expire. Jobs you saved or tracked are kept.
 
-To remove everything: **Disconnect** in Settings, quit from the tray, uninstall, then delete the folder above.
+To remove everything: turn off **Startup** and **Disconnect** in Settings, quit from the tray, uninstall, then delete the folder above.
 
 ## Troubleshooting
 

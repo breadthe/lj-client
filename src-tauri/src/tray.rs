@@ -204,7 +204,9 @@ mod tests {
                 ..Job::default()
             },
             score,
+            score_parts: vec![],
             status: "new".into(),
+            history: vec![],
             notes: String::new(),
             follow_up: None,
             seen_at: String::new(),

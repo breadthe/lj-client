@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import BriefcaseIcon from "@lucide/svelte/icons/briefcase";
   import SearchIcon from "@lucide/svelte/icons/search";
   import { resolve } from "$app/paths";
@@ -10,8 +10,8 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { NativeSelect, NativeSelectOption } from "#lib/components/ui/native-select/index.js";
   import { errorMessage } from "#lib/api/call.js";
-  import { listJobs, listProfiles } from "#lib/api/index.js";
-  import { app } from "#lib/app.svelte.js";
+  import { getSettings, listJobs, listProfiles, openLink, saveSettings, setSeen, updateJob } from "#lib/api/index.js";
+  import { app, refreshStatus } from "#lib/app.svelte.js";
   import type { JobQuery, JobRow, Profile } from "#lib/types.js";
 
   let profiles = $state<Profile[]>([]);
@@ -69,11 +69,123 @@
     void listProfiles().then((p) => (profiles = p)).catch(() => {});
   });
 
-  // After a change (a new status, say) the job may no longer belong in this list.
-  function changed() {
-    void load(query);
+  let selectedId = $state<string | null>(null);
+  let undo = $state<{ message: string; run: () => Promise<unknown> } | null>(null);
+  let actionError = $state<string | null>(null);
+  let busy = false;
+
+  const unseen = $derived(rows.filter((r) => r.status === "new").map((r) => r.job.id));
+
+  function select(id: string) {
+    selectedId = id;
+    void tick().then(() => {
+      const card = document.querySelector<HTMLElement>(`[data-job="${CSS.escape(id)}"]`);
+      card?.focus({ preventScroll: true });
+      card?.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  // After a change (a new status, say) the job may no longer belong in this list. If it was the
+  // selected one, the selection moves to what took its place.
+  async function changed() {
+    const at = rows.findIndex((r) => r.job.id === selectedId);
+    await load(query);
+    if (at >= 0 && rows.length > 0 && !rows.some((r) => r.job.id === selectedId)) {
+      select(rows[Math.min(at, rows.length - 1)].job.id);
+    }
+    void refreshStatus();
+  }
+
+  /** Runs one change at a time, so a second keypress can't act on a list that's about to reload. */
+  async function act(change: () => Promise<unknown>) {
+    if (busy) return;
+    busy = true;
+    try {
+      await change();
+      actionError = null;
+    } catch (e) {
+      actionError = errorMessage(e);
+    }
+    await changed();
+    busy = false;
+  }
+
+  const triageable = (row: JobRow) => row.status === "new" || row.status === "seen" || row.status === "saved";
+
+  const actions = {
+    toggleSave: (row: JobRow) =>
+      act(() => updateJob(row.job.id, { status: row.status === "saved" ? "seen" : "saved" })),
+    hide: (row: JobRow) =>
+      act(async () => {
+        const { status } = row;
+        await updateJob(row.job.id, { status: "hidden" });
+        undo = { message: `Hid “${row.job.title || "Untitled job"}”.`, run: () => updateJob(row.job.id, { status }) };
+      }),
+    hideCompany: (row: JobRow) =>
+      act(async () => {
+        const { company } = row.job;
+        const settings = await getSettings();
+        settings.rules.blocked_companies.push(company);
+        await saveSettings(settings);
+        undo = {
+          message: `Hiding jobs from “${company}”. The list is in Settings.`,
+          run: async () => {
+            const current = await getSettings();
+            current.rules.blocked_companies = current.rules.blocked_companies.filter(
+              (c) => c.toLowerCase() !== company.trim().toLowerCase(),
+            );
+            await saveSettings(current);
+          },
+        };
+      }),
+  };
+
+  function markAllSeen() {
+    void act(async () => {
+      const marked = await setSeen(unseen, true);
+      undo = {
+        message: `Marked ${marked.length} ${marked.length === 1 ? "job" : "jobs"} as seen.`,
+        run: () => setSeen(marked, false),
+      };
+    });
+  }
+
+  function runUndo() {
+    const last = undo;
+    if (!last) return;
+    void act(async () => {
+      await last.run();
+      undo = null;
+    });
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    // Typing in a field, or picking from a menu, is never a shortcut.
+    if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
+
+    const at = rows.findIndex((r) => r.job.id === selectedId);
+    const row = rows[at];
+    if (event.key === "j" || event.key === "k") {
+      if (rows.length === 0) return;
+      const next = at < 0 ? 0 : at + (event.key === "j" ? 1 : -1);
+      select(rows[Math.max(0, Math.min(next, rows.length - 1))].job.id);
+    } else if (!row || event.repeat) {
+      return;
+    } else if (event.key === "o") {
+      void openLink(row.job.details_url ?? row.job.application_url);
+    } else if (event.key === "s" && triageable(row)) {
+      void actions.toggleSave(row);
+    } else if (event.key === "h" && triageable(row)) {
+      void actions.hide(row);
+    } else {
+      return;
+    }
+    event.preventDefault();
   }
 </script>
+
+<svelte:window {onkeydown} />
 
 <PageHeader
   title="Jobs"
@@ -94,6 +206,7 @@
   <NativeSelect bind:value={status} aria-label="Status">
     <NativeSelectOption value="active">Open (not hidden or rejected)</NativeSelectOption>
     <NativeSelectOption value="new">New only</NativeSelectOption>
+    <NativeSelectOption value="seen">Seen</NativeSelectOption>
     <NativeSelectOption value="saved">Saved</NativeSelectOption>
     <NativeSelectOption value="applied">Applied</NativeSelectOption>
     <NativeSelectOption value="interview">Interview</NativeSelectOption>
@@ -110,6 +223,18 @@
     {rows.length} {rows.length === 1 ? "job" : "jobs"}
   </span>
 </div>
+
+{#if rows.length > 0}
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <p class="text-muted-foreground text-xs">
+      Keys: <kbd>j</kbd> / <kbd>k</kbd> move · <kbd>s</kbd> save · <kbd>h</kbd> hide · <kbd>o</kbd> open
+    </p>
+    {#if unseen.length > 0}
+      <Button size="sm" variant="outline" onclick={markAllSeen}>Mark all as seen</Button>
+    {/if}
+  </div>
+{/if}
+{#if actionError}<p class="text-destructive mb-3 text-sm" role="alert">{actionError}</p>{/if}
 
 {#if error}
   <p class="text-destructive text-sm">{error}</p>
@@ -134,7 +259,18 @@
 {:else}
   <div class="flex flex-col gap-3">
     {#each rows as row (row.job.id)}
-      <JobCard {row} {profiles} onchange={changed} />
+      <JobCard {row} {profiles} {actions} selected={row.job.id === selectedId} onchange={changed} />
     {/each}
   </div>
 {/if}
+
+<!-- Always in the page, so screen readers announce what appears in it. -->
+<div role="status" class="pointer-events-none fixed inset-x-0 bottom-4 flex justify-center px-4">
+  {#if undo}
+    <div class="bg-popover text-popover-foreground pointer-events-auto flex items-center gap-3 rounded-lg border px-4 py-2 text-sm shadow-lg">
+      <span>{undo.message}</span>
+      <Button size="sm" variant="outline" onclick={runUndo}>Undo</Button>
+      <Button size="sm" variant="ghost" onclick={() => (undo = null)}>Dismiss</Button>
+    </div>
+  {/if}
+</div>

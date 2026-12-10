@@ -342,8 +342,10 @@ impl Settings {
     }
 }
 
+/// "new" until you've looked at a job; "seen" once you have but haven't acted on it.
 pub const STATUSES: &[&str] = &[
     "new",
+    "seen",
     "saved",
     "applied",
     "interview",
@@ -354,11 +356,30 @@ pub const STATUSES: &[&str] = &[
 /// The statuses that make up the pipeline: jobs you've acted on.
 pub const TRACKED: &[&str] = &["saved", "applied", "interview", "offer", "rejected"];
 
+/// Points a job earned from one of your rules, and which of your preferences matched.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ScorePart {
+    pub rule: String,
+    pub points: i64,
+    #[serde(default)]
+    pub matched: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct StatusChange {
+    pub status: String,
+    pub at: String,
+}
+
 #[derive(Serialize, Debug)]
 pub struct JobRow {
     pub job: Job,
     pub score: i64,
+    /// What the score is made of. It can add up to more than the score, which stops at 100.
+    pub score_parts: Vec<ScorePart>,
     pub status: String,
+    /// Every status you gave the job, oldest first.
+    pub history: Vec<StatusChange>,
     pub notes: String,
     pub follow_up: Option<String>,
     pub seen_at: String,

@@ -138,7 +138,7 @@ def main(path):
         sys.exit(f"{path} doesn't exist: start the demo app once so it creates it.")
     db = sqlite3.connect(path)
     with db:
-        for table in ("job_profiles", "jobs", "profiles", "api_calls", "meta"):
+        for table in ("status_history", "job_profiles", "jobs", "profiles", "api_calls", "meta"):
             db.execute(f"DELETE FROM {table}")
         db.executemany(
             "INSERT INTO meta (key, value) VALUES (?, ?)",
@@ -150,9 +150,16 @@ def main(path):
              for i, name, f, on, score, new in PROFILES])
         for n, spec in enumerate(JOBS, 1):
             job, profiles, row = job_row(n, spec)
-            db.execute(f"INSERT INTO jobs VALUES ({', '.join('?' * len(row))})", row)
+            db.execute(
+                "INSERT INTO jobs (id, data, title, company, first_public_at, expires_at, score,"
+                " status, notes, follow_up, seen_at, updated_at, hidden_by_rules)"
+                f" VALUES ({', '.join('?' * len(row))})", row)
             db.executemany("INSERT INTO job_profiles VALUES (?, ?)",
                            [(job["id"], p) for p in profiles])
+        db.executemany(
+            "INSERT INTO status_history (job_id, status, at) VALUES (?, ?, ?)",
+            [("demo-09", "saved", ts(days=14)), ("demo-09", "applied", ts(days=12)),
+             ("demo-11", "applied", ts(days=8)), ("demo-11", "interview", ts(days=2))])
         db.executemany("INSERT INTO api_calls VALUES (?, 'search_jobs', 1)",
                        [(ts(minutes=m),) for m in (12, 12, 13, 27, 42, 42, 57)])
     db.close()

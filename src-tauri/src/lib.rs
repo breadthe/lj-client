@@ -20,6 +20,13 @@ use error::AppResult;
 use model::{JobQuery, JobRow, JobUpdate, Profile, ProfileInput, Settings, Status};
 use state::AppState;
 
+/// Passed by the start-at-login entry, so the app comes up in the tray without its window.
+const HIDDEN_ARG: &str = "--hidden";
+
+fn starts_hidden(args: impl IntoIterator<Item = String>) -> bool {
+    args.into_iter().any(|a| a == HIDDEN_ARG)
+}
+
 // ---- status and sign-in ----
 
 #[tauri::command]
@@ -119,6 +126,19 @@ fn update_job(
     Ok(row)
 }
 
+/// Marks new jobs as seen, or takes that back. Returns the ones that changed.
+#[tauri::command]
+fn set_seen(
+    app: AppHandle,
+    state: State<AppState>,
+    ids: Vec<String>,
+    seen: bool,
+) -> AppResult<Vec<String>> {
+    let changed = db::set_seen(&state.db(), &ids, seen, Utc::now())?;
+    tray::refresh(&app);
+    Ok(changed)
+}
+
 // ---- settings ----
 
 #[tauri::command]
@@ -134,13 +154,18 @@ fn save_settings(
     settings: Settings,
 ) -> AppResult<Settings> {
     let settings = settings.cleaned();
-    {
+    let before = {
         let conn = state.db();
+        let before = db::get_settings(&conn)?;
         db::set_settings(&conn, &settings)?;
         db::rescore_all(&conn, &settings.rules, Utc::now())?;
+        before
+    };
+    // Lets the scheduler pick up a new interval now. Only then: waking it restarts the wait, so
+    // a change to your rules would otherwise put off the next check.
+    if (before.polling, before.interval_minutes) != (settings.polling, settings.interval_minutes) {
+        state.wake.notify_one();
     }
-    // Lets the scheduler pick up a new interval now.
-    state.wake.notify_one();
     tray::refresh(&app);
     Ok(settings)
 }
@@ -215,11 +240,18 @@ pub fn run() {
     let app = tauri::Builder::default()
         // Must be the first plugin. Opening the app again shows the running one's window instead
         // of starting a second copy that would poll on the same hourly allowance.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_main(app)
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !starts_hidden(args) {
+                show_main(app)
+            }
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        // Off until you turn it on in Settings; the system's own login list remembers it.
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![HIDDEN_ARG]),
+        ))
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             let conn = db::open(&dir.join("larajobs.db"))?;
@@ -231,6 +263,10 @@ pub fn run() {
 
             tray::build(app)?;
             tray::refresh(app.handle());
+            // The window is created invisible, so a start at login never flashes it.
+            if !starts_hidden(std::env::args()) {
+                show_main(app.handle());
+            }
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move { scheduler(handle).await });
             Ok(())
@@ -252,6 +288,7 @@ pub fn run() {
             delete_profile,
             list_jobs,
             update_job,
+            set_seen,
             get_settings,
             save_settings,
         ])
