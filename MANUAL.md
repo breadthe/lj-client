@@ -20,6 +20,39 @@ The screenshots were taken on macOS and show made-up companies and jobs. Windows
 
 [Install the app](README.md#install). You need a free LaraJobs account with a verified email.
 
+### Opening it the first time
+
+None of the downloads are code-signed, so your system can't tell who made them and warns you. This is expected. Only go on if you downloaded the file from [this project's releases page](https://github.com/breadthe/lj-client/releases); if you'd rather not, you can [build it yourself](README.md#run-it-from-source).
+
+#### macOS
+
+Drag **LJ Client** to Applications and open it. macOS says it was not opened:
+
+<img src="docs/screenshots/macos-not-opened.png" alt="macOS dialog: LJ Client Not Opened, with Move to Trash and Done buttons" width="360">
+
+1. Click **Done**, not Move to Trash.
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+3. Next to the line saying "LJ Client" was blocked, click **Open Anyway**. The button is only there for about an hour after you tried to open the app; if it's gone, open the app again.
+4. Confirm with **Open Anyway** and your password or Touch ID.
+
+Or, instead of those steps, remove the download flag in Terminal and open the app as usual:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/LJ Client.app"
+```
+
+You do this once. A new version you download needs it again.
+
+#### Windows
+
+Your browser may hold the download back as not commonly downloaded: choose to keep it. When you run the installer and see **Windows protected your PC**, click **More info**, then **Run anyway**.
+
+#### Linux
+
+There's no warning to get past. An AppImage only needs to be made runnable (`chmod +x`).
+
+### First run
+
 On the first run nothing is connected and there are no searches yet.
 
 ![First run](docs/screenshots/first-run.jpg)

@@ -20,12 +20,15 @@ It checks LaraJobs on a timer, applies your own rules, keeps the jobs in a datab
 
 Get the file for your system from the [latest release](https://github.com/breadthe/lj-client/releases/latest). You also need a free LaraJobs account with a verified email.
 
-> The builds aren't signed with a paid developer certificate, so your system warns you the first time. The Windows and Linux builds are **untested** so far: please [open an issue](https://github.com/breadthe/lj-client/issues) if something doesn't work.
+> [!WARNING]
+> **None of the downloads are code-signed.** macOS and Windows will block the app the first time and say they can't verify it. [How to open it anyway](MANUAL.md#opening-it-the-first-time). Only download it from this repository's releases page, or [build it yourself](#run-it-from-source).
+
+The Windows and Linux builds are **untested** so far: please [open an issue](https://github.com/breadthe/lj-client/issues) if something doesn't work.
 
 | System | File | Notes |
 | --- | --- | --- |
-| Windows 10 / 11 (x64) | `…x64-setup.exe` | If SmartScreen blocks it: **More info → Run anyway**. Installs for your user only. |
-| macOS (Apple Silicon and Intel) | `…universal.dmg` | Drag to Applications and open it once. Then go to **System Settings → Privacy & Security** and click **Open Anyway**. |
+| Windows 10 / 11 (x64) | `…x64-setup.exe` | [Blocked on first run](MANUAL.md#windows). Installs for your user only. |
+| macOS (Apple Silicon and Intel) | `…universal.dmg` | Drag to Applications. [Blocked on first run](MANUAL.md#macos). |
 | Ubuntu 22.04+, Debian 12+ | `…amd64.deb` | `sudo apt install ./<file>.deb` |
 | Fedora and other RPM distros | `…x86_64.rpm` | `sudo dnf install ./<file>.rpm` |
 | Arch and others | `…amd64.AppImage` | `chmod +x <file>.AppImage`, then run it. |
