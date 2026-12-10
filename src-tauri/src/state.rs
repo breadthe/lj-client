@@ -24,7 +24,7 @@ pub struct AppState {
 impl AppState {
     pub fn new(conn: Connection) -> AppState {
         let http = reqwest::Client::builder()
-            .user_agent(concat!("larajobs-client/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("lj-client/", env!("CARGO_PKG_VERSION")))
             .timeout(Duration::from_secs(30))
             .build()
             .expect("the HTTP client's settings are fixed and valid");

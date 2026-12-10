@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Builds LaraJobs Client: checks the code, then builds the app and its installer for this
-# computer. The checks are the ones CI runs in the dentist-accounting project.
+# Builds LJ Client: checks the code, then builds the app and its installer for this
+# computer. CI runs the same checks.
 #
 #   ./build.sh                 checks, then a release build (app + installer for this OS)
 #   ./build.sh --fast          skip the checks, just build

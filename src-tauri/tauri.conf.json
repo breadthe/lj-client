@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "LaraJobs Client",
-  "version": "0.1.0",
-  "identifier": "com.larajobsclient.app",
+  "productName": "LJ Client",
+  "version": "1.0.0",
+  "identifier": "io.github.breadthe.lj-client",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "LaraJobs Client",
+        "title": "LJ Client",
         "width": 1200,
         "height": 800,
         "minWidth": 900,
@@ -41,6 +41,16 @@
       "nsis": {
         "installMode": "currentUser"
       }
+    },
+    "publisher": "breadthe",
+    "homepage": "https://github.com/breadthe/larajobs-client",
+    "copyright": "Copyright © 2026 breadthe",
+    "license": "MIT",
+    "category": "Productivity",
+    "shortDescription": "Desktop client for LaraJobs",
+    "longDescription": "Unofficial desktop client for LaraJobs, not affiliated with or sanctioned by LaraJobs. For personal, non-commercial job search only.",
+    "macOS": {
+      "signingIdentity": "-"
     }
   }
 }

@@ -213,16 +213,19 @@ pub(crate) fn show_main(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        // Must be the first plugin. Opening the app again shows the running one's window instead
+        // of starting a second copy that would poll on the same hourly allowance.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main(app)
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             let conn = db::open(&dir.join("larajobs.db"))?;
             let state = AppState::new(conn);
-            // The keychain is only touched here for a sign-in saved by an older version.
             let signed_in = db::meta_get(&state.db(), "signed_in")?.as_deref() == Some("1")
-                || oauth::has_env_token()
-                || oauth::migrate_legacy();
+                || oauth::has_env_token();
             state.set_connected(signed_in);
             app.manage(state);
 

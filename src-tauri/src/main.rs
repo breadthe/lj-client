@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    larajobs_client_lib::run()
+    lj_client_lib::run()
 }

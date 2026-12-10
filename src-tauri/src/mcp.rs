@@ -51,7 +51,7 @@ impl Session {
             "params": {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {},
-                "clientInfo": { "name": "larajobs-client", "version": env!("CARGO_PKG_VERSION") }
+                "clientInfo": { "name": "lj-client", "version": env!("CARGO_PKG_VERSION") }
             }
         });
         let reply = session.post(&init).await?;

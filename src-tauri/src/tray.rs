@@ -55,9 +55,9 @@ fn status_line(
 
 fn open_label(new_count: i64) -> String {
     if new_count > 0 {
-        format!("Open LaraJobs Client ({new_count} new)")
+        format!("Open LJ Client ({new_count} new)")
     } else {
-        "Open LaraJobs Client".into()
+        "Open LJ Client".into()
     }
 }
 
@@ -120,7 +120,7 @@ pub fn build(app: &tauri::App) -> tauri::Result<TrayIcon> {
     let menu = build_menu(app.handle(), &[], 0, "")?;
     let mut tray = TrayIconBuilder::with_id(ID)
         .menu(&menu)
-        .tooltip("LaraJobs Client")
+        .tooltip("LJ Client")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show_main(app),
             "poll" => app.state::<AppState>().request_poll(None),
@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn open_item_names_the_new_count() {
-        assert_eq!(open_label(0), "Open LaraJobs Client");
-        assert_eq!(open_label(2), "Open LaraJobs Client (2 new)");
+        assert_eq!(open_label(0), "Open LJ Client");
+        assert_eq!(open_label(2), "Open LJ Client (2 new)");
     }
 }

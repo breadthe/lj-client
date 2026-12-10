@@ -23,12 +23,8 @@ use crate::error::{AppError, AppResult};
 use crate::mcp::MCP_URL;
 
 const ORIGIN: &str = "https://larajobs.com";
-const SERVICE: &str = "com.larajobsclient.app";
+const SERVICE: &str = "io.github.breadthe.lj-client";
 const TOKENS: &str = "tokens";
-// Before the tokens shared one item, each had its own.
-const LEGACY_ACCESS: &str = "access-token";
-const LEGACY_REFRESH: &str = "refresh-token";
-const LEGACY_CLIENT: &str = "client";
 const ENV_TOKEN: &str = "LARAJOBS_MCP_ACCESS_TOKEN";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -40,14 +36,6 @@ struct Stored {
     client_id: String,
     token_endpoint: String,
     /// Unix seconds; None when the server didn't say.
-    expires_at: Option<i64>,
-}
-
-/// The `client` item of the old three-item layout.
-#[derive(Deserialize)]
-struct LegacyClient {
-    client_id: String,
-    token_endpoint: String,
     expires_at: Option<i64>,
 }
 
@@ -64,22 +52,6 @@ fn entry(name: &str) -> AppResult<keyring::Entry> {
     keyring::Entry::new(SERVICE, name).map_err(|e| AppError::Keychain(e.to_string()))
 }
 
-fn read(name: &str) -> Option<String> {
-    entry(name).ok()?.get_password().ok()
-}
-
-fn write(name: &str, value: &str) -> AppResult<()> {
-    entry(name)?
-        .set_password(value)
-        .map_err(|e| AppError::Keychain(e.to_string()))
-}
-
-fn remove(name: &str) {
-    if let Ok(e) = entry(name) {
-        let _ = e.delete_credential();
-    }
-}
-
 fn env_token() -> Option<String> {
     std::env::var(ENV_TOKEN)
         .ok()
@@ -92,41 +64,26 @@ pub fn has_env_token() -> bool {
     env_token().is_some()
 }
 
-fn load() -> Option<Stored> {
-    serde_json::from_str(&read(TOKENS)?).ok()
+/// None when nobody is signed in. A keychain that can't be read (locked, or not running) is an
+/// error instead, so it doesn't get mistaken for being signed out.
+fn load() -> AppResult<Option<Stored>> {
+    match entry(TOKENS)?.get_password() {
+        Ok(text) => Ok(serde_json::from_str(&text).ok()),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(AppError::Keychain(e.to_string())),
+    }
 }
 
 fn save(stored: &Stored) -> AppResult<()> {
-    write(TOKENS, &serde_json::to_string(stored)?)
-}
-
-/// Moves a sign-in kept in the old three keychain items into the single one. True when there was
-/// one. Looking for items that don't exist asks nothing of the user.
-pub fn migrate_legacy() -> bool {
-    let (Some(access), Some(client)) = (read(LEGACY_ACCESS), read(LEGACY_CLIENT)) else {
-        return false;
-    };
-    let Ok(client) = serde_json::from_str::<LegacyClient>(&client) else {
-        return false;
-    };
-    let stored = Stored {
-        access,
-        refresh: read(LEGACY_REFRESH),
-        client_id: client.client_id,
-        token_endpoint: client.token_endpoint,
-        expires_at: client.expires_at,
-    };
-    if save(&stored).is_err() {
-        return false;
-    }
-    for name in [LEGACY_ACCESS, LEGACY_REFRESH, LEGACY_CLIENT] {
-        remove(name);
-    }
-    true
+    entry(TOKENS)?
+        .set_password(&serde_json::to_string(stored)?)
+        .map_err(|e| AppError::Keychain(e.to_string()))
 }
 
 pub fn disconnect() {
-    remove(TOKENS);
+    if let Ok(e) = entry(TOKENS) {
+        let _ = e.delete_credential();
+    }
 }
 
 fn now_secs() -> i64 {
@@ -158,8 +115,10 @@ fn store_tokens(
 /// A token that's good to use now, refreshed first when it has expired or is about to.
 /// `force_refresh` is for when the server just refused the current one.
 pub async fn access_token(http: &Client, force_refresh: bool) -> AppResult<String> {
-    let Some(stored) = load() else {
-        return env_token().ok_or(AppError::NotConnected);
+    let stored = match load() {
+        Ok(Some(stored)) => stored,
+        Ok(None) => return env_token().ok_or(AppError::NotConnected),
+        Err(e) => return env_token().ok_or(e),
     };
     let expiring = stored.expires_at.is_some_and(|t| t - now_secs() < 60);
     if !force_refresh && !expiring {
@@ -285,7 +244,7 @@ async fn discover(http: &Client) -> AppResult<Endpoints> {
 
 async fn register(http: &Client, endpoint: &str, redirect_uri: &str) -> AppResult<String> {
     let body = json!({
-        "client_name": "LaraJobs Client",
+        "client_name": "LJ Client",
         "redirect_uris": [redirect_uri],
         "grant_types": ["authorization_code", "refresh_token"],
         "response_types": ["code"],
@@ -344,12 +303,12 @@ fn landing_page(ok: bool) -> String {
     let (title, text) = if ok {
         (
             "You're connected",
-            "You can close this tab and go back to LaraJobs Client.",
+            "You can close this tab and go back to LJ Client.",
         )
     } else {
         (
             "Sign-in didn't finish",
-            "Go back to LaraJobs Client and try again.",
+            "Go back to LJ Client and try again.",
         )
     };
     let html = format!(

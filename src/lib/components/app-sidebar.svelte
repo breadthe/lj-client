@@ -43,7 +43,7 @@
   class="bg-sidebar text-sidebar-foreground border-sidebar-border flex w-56 shrink-0 flex-col border-r select-none"
 >
   <div class="px-4 pt-4 pb-3">
-    <p class="text-sm font-semibold">LaraJobs Client</p>
+    <p class="text-sm font-semibold">LJ Client</p>
     <p class="text-muted-foreground text-xs">
       {#if !status}
         Starting…

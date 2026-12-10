@@ -1,9 +1,10 @@
 [package]
-name = "larajobs-client"
-version = "0.1.0"
-description = "Desktop client that watches LaraJobs for new Laravel jobs"
-authors = []
-license = "LicenseRef-Proprietary"
+name = "lj-client"
+version = "1.0.0"
+description = "Desktop client for LaraJobs"
+authors = ["breadthe"]
+license = "MIT"
+repository = "https://github.com/breadthe/larajobs-client"
 publish = false
 edition = "2024"
 
@@ -11,7 +12,7 @@ edition = "2024"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "larajobs_client_lib"
+name = "lj_client_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -23,6 +24,7 @@ tauri-build = { version = "2.8", features = [] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
 tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Plain SQLite (the job list isn't secret; the sign-in tokens live in the OS keychain).
@@ -43,7 +45,9 @@ keyring = { version = "3", features = ["apple-native"] }
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", features = ["linux-native"] }
+# Secret Service (GNOME Keyring, KWallet, …). keyring's `linux-native` store is the kernel's, which
+# is emptied at every reboot.
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }

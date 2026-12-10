@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { getVersion } from "@tauri-apps/api/app";
   import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
   import ChipPicker from "#lib/components/chip-picker.svelte";
   import PageHeader from "#lib/components/page-header.svelte";
@@ -8,7 +9,7 @@
   import { NativeSelect, NativeSelectOption } from "#lib/components/ui/native-select/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { errorMessage } from "#lib/api/call.js";
-  import { connect, disconnect, getSettings, saveSettings } from "#lib/api/index.js";
+  import { connect, disconnect, getSettings, openLink, saveSettings } from "#lib/api/index.js";
   import { appearance, setAppearance, type Appearance } from "#lib/appearance.svelte.js";
   import { app, refreshStatus } from "#lib/app.svelte.js";
   import { timeUntil } from "#lib/format.js";
@@ -28,6 +29,7 @@
   let savedAt = $state(0);
   let connecting = $state(false);
   let connectError = $state<string | null>(null);
+  let version = $state("");
 
   const lines = (text: string) => text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "");
   const codes = (text: string) =>
@@ -37,6 +39,7 @@
       .filter((c) => c !== "");
 
   onMount(async () => {
+    void getVersion().then((v) => (version = v)).catch(() => {});
     try {
       const loaded = await getSettings();
       blockedCompanies = loaded.rules.blocked_companies.join("\n");
@@ -116,6 +119,9 @@
     {:else}
       <p class="text-muted-foreground mt-1 text-sm">
         Sign in with your free LaraJobs account (a verified email). Your browser opens to approve access; this app only reads open jobs.
+      </p>
+      <p class="text-muted-foreground mt-1 text-sm">
+        LJ Client is unofficial, and LaraJobs access is for your personal, non-commercial job search only.
       </p>
       <div class="mt-3 flex items-center gap-3">
         <Button onclick={signIn} disabled={connecting}>{connecting ? "Waiting for your browser…" : "Connect to LaraJobs"}</Button>
@@ -251,5 +257,16 @@
         <NativeSelectOption value="dark">Dark</NativeSelectOption>
       </NativeSelect>
     </div>
+  </section>
+
+  <section class={card}>
+    <h2 class="font-medium">About</h2>
+    <p class="mt-1 text-sm">LJ Client {version}: desktop client for LaraJobs.</p>
+    <p class="text-muted-foreground mt-2 text-sm">
+      Unofficial. Not affiliated with, endorsed by or sanctioned by LaraJobs. For your own personal,
+      non-commercial job search only, as
+      <button type="button" class="underline underline-offset-4" onclick={() => openLink("https://larajobs.com/terms-of-service")}>LaraJobs' terms</button>
+      require.
+    </p>
   </section>
 </div>

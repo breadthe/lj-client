@@ -418,15 +418,15 @@ mod tests {
         assert_eq!(job.salary.unwrap().annual_max_usd, Some(90000.0));
     }
 
-    /// One job as the live `search_jobs` returned it (December 2026), with the page around it.
+    /// A made-up job in the shape the live `search_jobs` returns, with the page around it.
     #[test]
-    fn reads_a_real_laravel_jobs_page() {
+    fn reads_a_whole_jobs_page() {
         let page: JobPage = serde_json::from_str(
-            r#"{"jobs":[{"id":"ecphplaravel-01m8ppr5nhsh3dg8rx3r01x6qc","title":"ECサイト開発(PHP|Laravel|会員機能)","company":"ラッドステイト株式会社","origin":"imported","source":"indeed.com","posted_on":"2026-11-30","first_public_at":"2026-11-30T18:30:55.277511Z","expires_at":"2026-12-30T00:00:00.000000Z","application_url":"https://larajobs.com/jobs/ecphplaravel-01m8ppr5nhsh3dg8rx3r01x6qc/apply","details_url":"https://larajobs.com/jobs/ecphplaravel-3280","workplace":["remote"],"employment":["full_time"],"skills":["laravel","php","mysql"],"intents":["backend","frontend","e-commerce","testing"],"seniority":"mid_level","locations":[{"label":"Shibuya, Tokyo, Japan","country":"JP","kind":"workplace"}],"remote_worldwide":false,"salary":{"min":null,"max":null,"currency":null,"period":null,"annual_max_usd":null}}],"next_cursor":"abc==","poll_until":"2026-12-09T05:55:38.981535Z","terms_url":"https://larajobs.com/terms-of-service","terms_version":"2026-11-05","content_warning":"untrusted"}"#,
+            r#"{"jobs":[{"id":"example-01","title":"ECサイト開発(PHP|Laravel)","company":"架空テック株式会社","origin":"imported","source":"example.com","posted_on":"2026-11-30","first_public_at":"2026-11-30T18:30:55.277511Z","expires_at":"2026-12-30T00:00:00.000000Z","application_url":"https://example.com/jobs/example-01/apply","details_url":"https://example.com/jobs/example-01","workplace":["remote"],"employment":["full_time"],"skills":["laravel","php","mysql"],"intents":["backend","testing"],"seniority":"mid_level","locations":[{"label":"Shibuya, Tokyo, Japan","country":"JP","kind":"workplace"}],"remote_worldwide":false,"salary":{"min":null,"max":null,"currency":null,"period":null,"annual_max_usd":null}}],"next_cursor":"abc==","poll_until":"2026-12-09T05:55:38.981535Z","terms_url":"https://larajobs.com/terms-of-service","terms_version":"2026-11-05","content_warning":"untrusted"}"#,
         )
         .unwrap();
         let job = &page.jobs[0];
-        assert_eq!(job.company, "ラッドステイト株式会社");
+        assert_eq!(job.company, "架空テック株式会社");
         assert_eq!(job.workplace, vec!["remote"]);
         assert_eq!(job.seniority.as_deref(), Some("mid_level"));
         assert_eq!(job.locations[0].country.as_deref(), Some("JP"));
