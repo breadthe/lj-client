@@ -206,4 +206,4 @@ To remove everything: **Disconnect** in Settings, quit from the tray, uninstall,
 | A job is missing | It may be hidden by one of your rules, or by the status filter. |
 | Polling is paused | LaraJobs asked the app to wait, or your reserve is reached. It resumes by itself. |
 
-Still stuck? [Open an issue](https://github.com/breadthe/larajobs-client/issues). Don't paste access tokens.
+Still stuck? [Open an issue](https://github.com/breadthe/lj-client/issues). Don't paste access tokens.

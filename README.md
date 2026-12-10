@@ -1,6 +1,6 @@
 # LJ Client
 
-Desktop client for LaraJobs. **[Read the manual](MANUAL.md)** · [Download](https://github.com/breadthe/larajobs-client/releases/latest)
+Desktop client for LaraJobs. **[Read the manual](MANUAL.md)** · [Download](https://github.com/breadthe/lj-client/releases/latest)
 
 > [!IMPORTANT]
 > **Unofficial.** LJ Client is not affiliated with, endorsed by or sanctioned by LaraJobs.
@@ -18,9 +18,9 @@ It checks LaraJobs on a timer, applies your own rules, keeps the jobs in a datab
 
 ## Install
 
-Get the file for your system from the [latest release](https://github.com/breadthe/larajobs-client/releases/latest). You also need a free LaraJobs account with a verified email.
+Get the file for your system from the [latest release](https://github.com/breadthe/lj-client/releases/latest). You also need a free LaraJobs account with a verified email.
 
-> The builds aren't signed with a paid developer certificate, so your system warns you the first time. The Windows and Linux builds are **untested** so far: please [open an issue](https://github.com/breadthe/larajobs-client/issues) if something doesn't work.
+> The builds aren't signed with a paid developer certificate, so your system warns you the first time. The Windows and Linux builds are **untested** so far: please [open an issue](https://github.com/breadthe/lj-client/issues) if something doesn't work.
 
 | System | File | Notes |
 | --- | --- | --- |
@@ -76,11 +76,11 @@ sudo dnf install @c-development curl wget file webkit2gtk4.1-devel libxdo-devel 
 ### 2. Get the code and run it
 
 ```bash
-git clone https://github.com/breadthe/larajobs-client.git
+git clone https://github.com/breadthe/lj-client.git
 ```
 
 ```bash
-cd larajobs-client
+cd lj-client
 ```
 
 ```bash

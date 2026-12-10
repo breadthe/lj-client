@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "Desktop client for LaraJobs"
 authors = ["breadthe"]
 license = "MIT"
-repository = "https://github.com/breadthe/larajobs-client"
+repository = "https://github.com/breadthe/lj-client"
 publish = false
 edition = "2024"
 
