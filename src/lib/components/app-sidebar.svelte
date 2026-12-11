@@ -1,20 +1,14 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { resolve } from "$app/paths";
-  import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import CheckNowButton from "#lib/components/check-now-button.svelte";
   import { mainNav, footerNav, isActive, type NavItem } from "#lib/nav.js";
   import { app } from "#lib/app.svelte.js";
-  import { pollNow } from "#lib/api/index.js";
   import { timeUntil } from "#lib/format.js";
 
   const status = $derived(app.status);
   const used = $derived(status ? Math.min(status.calls_last_hour, status.call_limit) : 0);
   const share = $derived(status ? (used / status.call_limit) * 100 : 0);
-
-  async function poll() {
-    await pollNow();
-  }
 </script>
 
 {#snippet navLink(item: NavItem)}
@@ -78,16 +72,7 @@
       </div>
     {/if}
     <div class="px-2">
-      <Button
-        variant="outline"
-        size="sm"
-        class="w-full"
-        onclick={poll}
-        disabled={!status?.connected || status?.running}
-      >
-        <RefreshCwIcon class={status?.running ? "animate-spin" : ""} />
-        Check now
-      </Button>
+      <CheckNowButton class="w-full" disabled={!status?.connected || status?.running} />
     </div>
     <nav aria-label="Settings" class="flex flex-col gap-0.5">
       {#each footerNav as item (item.href)}

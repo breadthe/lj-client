@@ -1,7 +1,7 @@
 <script lang="ts">
   import ListFilterIcon from "@lucide/svelte/icons/list-filter";
   import PlusIcon from "@lucide/svelte/icons/plus";
-  import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
+  import CheckNowButton from "#lib/components/check-now-button.svelte";
   import EmptyState from "#lib/components/empty-state.svelte";
   import ChipPicker from "#lib/components/chip-picker.svelte";
   import PageHeader from "#lib/components/page-header.svelte";
@@ -9,7 +9,7 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { NativeSelect, NativeSelectOption } from "#lib/components/ui/native-select/index.js";
   import { errorMessage } from "#lib/api/call.js";
-  import { deleteProfile, listProfiles, pollNow, saveProfile } from "#lib/api/index.js";
+  import { deleteProfile, listProfiles, saveProfile } from "#lib/api/index.js";
   import { app } from "#lib/app.svelte.js";
   import { timeAgo } from "#lib/format.js";
   import { emptyFilters, type Filters, type Profile, type ProfileInput } from "#lib/types.js";
@@ -246,14 +246,10 @@
             <p class="text-muted-foreground mt-0.5 text-sm">{summary(p.filters)}</p>
           </div>
           <div class="flex shrink-0 items-center gap-1.5">
-            <Button
-              variant="outline"
-              size="sm"
+            <CheckNowButton
+              profileId={p.id}
               disabled={!app.status?.connected || app.status?.running || !p.enabled}
-              onclick={() => pollNow(p.id)}
-            >
-              <RefreshCwIcon /> Check now
-            </Button>
+            />
             <Button variant="outline" size="sm" onclick={() => toggleEnabled(p)}>{p.enabled ? "Pause" : "Resume"}</Button>
             <Button variant="outline" size="sm" onclick={() => edit(p)}>Edit</Button>
             <Button variant={confirmDelete === p.id ? "destructive" : "ghost"} size="sm" onclick={() => remove(p.id)}>

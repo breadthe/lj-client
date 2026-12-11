@@ -12,6 +12,10 @@ use std::sync::atomic::Ordering;
 use std::time::Duration as StdDuration;
 
 use chrono::{Duration, Utc};
+#[cfg(target_os = "macos")]
+use tauri::Wry;
+#[cfg(target_os = "macos")]
+use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
@@ -22,6 +26,8 @@ use state::AppState;
 
 /// Passed by the start-at-login entry, so the app comes up in the tray without its window.
 const HIDDEN_ARG: &str = "--hidden";
+#[cfg(target_os = "macos")]
+const SETTINGS_ID: &str = "settings";
 
 fn starts_hidden(args: impl IntoIterator<Item = String>) -> bool {
     args.into_iter().any(|a| a == HIDDEN_ARG)
@@ -177,6 +183,7 @@ async fn run_and_report(app: &AppHandle, only: Option<i64>, manual: bool) {
     if state.running.swap(true, Ordering::SeqCst) {
         return;
     }
+    let _ = app.emit("poll-started", ());
     let summary = poller::run_cycle(&state, only, manual).await;
     state.running.store(false, Ordering::SeqCst);
     for notice in &summary.notices {
@@ -235,9 +242,30 @@ pub(crate) fn show_main(app: &AppHandle) {
     }
 }
 
+/// The standard macOS menu, plus "Settings…" (⌘,) where Mac apps keep it.
+#[cfg(target_os = "macos")]
+fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(first)) = menu.items()?.into_iter().next() {
+        let settings = MenuItem::with_id(app, SETTINGS_ID, "Settings…", true, Some("Cmd+,"))?;
+        // After "About" and its separator.
+        first.insert_items(&[&settings, &PredefinedMenuItem::separator(app)?], 2)?;
+    }
+    Ok(menu)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(app_menu).on_menu_event(|app, event| {
+        if event.id() == SETTINGS_ID {
+            // The window may be closed to the tray while the menu bar is still ours.
+            show_main(app);
+            let _ = app.emit("open-settings", ());
+        }
+    });
+    let app = builder
         // Must be the first plugin. Opening the app again shows the running one's window instead
         // of starting a second copy that would poll on the same hourly allowance.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {

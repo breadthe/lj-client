@@ -166,6 +166,8 @@ The jobs you've acted on, in columns: Saved, Applied, Interview, Offer and Rejec
 
 ## Settings
 
+On macOS, press `⌘ ,` or choose **LJ Client > Settings…** from the menu bar.
+
 ### Checking for jobs
 
 ![Settings: account and checking](docs/screenshots/settings.jpg)

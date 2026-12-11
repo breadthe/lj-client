@@ -1,8 +1,9 @@
 <script lang="ts">
   import "../app.css";
   import { onMount } from "svelte";
-  import { afterNavigate } from "$app/navigation";
+  import { afterNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { listen } from "@tauri-apps/api/event";
   import InfoIcon from "@lucide/svelte/icons/info";
   import AppSidebar from "#lib/components/app-sidebar.svelte";
   import { initAppearance } from "#lib/appearance.svelte.js";
@@ -17,9 +18,12 @@
   onMount(() => {
     const stopAppearance = initAppearance();
     const stopStatus = startStatusUpdates();
+    // The macOS menu's "Settings…" item (⌘,).
+    const unlistenSettings = listen("open-settings", () => void goto(resolve("/settings")));
     return () => {
       stopAppearance();
       stopStatus();
+      void unlistenSettings.then((stop) => stop());
     };
   });
 
